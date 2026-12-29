@@ -6,10 +6,15 @@ const tauriConfig = JSON.parse(
 )
 const cargoManifest = readFileSync(new URL('../src-tauri/Cargo.toml', import.meta.url), 'utf8')
 const cargoVersion = cargoManifest.match(/^version\s*=\s*"([^"]+)"/m)?.[1]
+const cargoLock = readFileSync(new URL('../src-tauri/Cargo.lock', import.meta.url), 'utf8')
+const cargoLockVersion = cargoLock.match(
+  /^\[\[package\]\]\nname = "sky-eye"\nversion = "([^"]+)"/m,
+)?.[1]
 const versions = {
   'package.json': packageJson.version,
   'src-tauri/tauri.conf.json': tauriConfig.version,
   'src-tauri/Cargo.toml': cargoVersion,
+  'src-tauri/Cargo.lock': cargoLockVersion,
 }
 const uniqueVersions = new Set(Object.values(versions))
 
