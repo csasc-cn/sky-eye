@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { useSessionStore } from '../stores/sessionStore'
 import { blinkNext, blinkPrev, blinkSetFrame, blinkSetSpeed } from '../lib/tauri'
 import { Button } from './ui/button'
-import { Select } from './ui/form'
+import { Select } from './ui/select'
+import { Slider } from './ui/slider'
 import { Panel } from './ui/surface'
 import { IconButton } from './ui/tooltip'
 
@@ -80,13 +81,6 @@ export function DisplaySidebar({
     })
   }, [])
 
-  const changeSpeed = useCallback(
-    (event: React.ChangeEvent<HTMLInputElement>) => {
-      setSpeed(Number(event.target.value))
-    },
-    [setSpeed],
-  )
-
   useEffect(() => {
     if (frames.length < 2) return
 
@@ -97,7 +91,7 @@ export function DisplaySidebar({
         document.querySelector('[aria-modal="true"]') ||
         (target instanceof HTMLElement &&
           target.closest(
-            'input, select, textarea, [contenteditable]:not([contenteditable="false"])',
+            'input, select, textarea, [role="slider"], [role="combobox"], [contenteditable]:not([contenteditable="false"])',
           ))
       ) {
         return
@@ -146,12 +140,13 @@ export function DisplaySidebar({
         <Select
           id="display-stretch"
           value={stretchMode}
-          onChange={(event) => onStretchModeChange(event.target.value as 'linear' | 'asinh')}
+          options={[
+            { value: 'linear', label: 'ZScale · 线性' },
+            { value: 'asinh', label: 'ZScale · Asinh' },
+          ]}
+          onValueChange={(value) => onStretchModeChange(value as 'linear' | 'asinh')}
           className="h-7 text-label"
-        >
-          <option value="linear">ZScale · 线性</option>
-          <option value="asinh">ZScale · Asinh</option>
-        </Select>
+        />
         <div className="mt-2 grid grid-cols-2 gap-1">
           <IconButton
             variant="ghost"
@@ -264,18 +259,13 @@ export function DisplaySidebar({
           </div>
 
           <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2">
-            <label htmlFor="blink-speed" className="sr-only">
-              闪烁速度
-            </label>
-            <input
-              id="blink-speed"
-              type="range"
+            <Slider
+              aria-label="闪烁速度"
+              value={[speedMs]}
               min={50}
               max={1000}
               step={50}
-              value={speedMs}
-              onChange={changeSpeed}
-              className="h-1 w-full accent-sky-primary"
+              onValueChange={([value]) => setSpeed(value)}
             />
             <span className="w-12 text-right text-caption-mono text-sky-ink-subtle">
               {speedMs} ms
@@ -292,19 +282,18 @@ export function DisplaySidebar({
             <Select
               id="blink-alignment"
               value={blinkAlignment}
-              disabled={isPlaying}
-              onChange={(event) => {
-                const mode = event.target.value as 'raw' | 'wcs'
+              options={[
+                { value: 'raw', label: '原始像素' },
+                { value: 'wcs', label: 'WCS 参考星对齐', disabled: !canAlign },
+              ]}
+              onValueChange={(value) => {
+                const mode = value as 'raw' | 'wcs'
                 if (mode === 'wcs' && !canAlign) return
                 useSessionStore.getState().setBlinkAlignment(mode, currentFrameIndex)
               }}
+              disabled={isPlaying}
               title={!canAlign ? '整组图片完成并接受 WCS 归算后可用' : undefined}
-            >
-              <option value="raw">原始像素</option>
-              <option value="wcs" disabled={!canAlign}>
-                WCS 参考星对齐
-              </option>
-            </Select>
+            />
           </div>
 
           <div className="mt-3 border-t border-sky-hairline pt-2 text-caption-mono text-sky-ink-tertiary">

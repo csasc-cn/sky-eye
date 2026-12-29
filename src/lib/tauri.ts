@@ -16,8 +16,19 @@ export interface LoadFramesResult {
   total: number
 }
 
-export async function loadFrames(paths: string[]): Promise<LoadFramesResult> {
-  return invoke('load_frames', { paths })
+export interface LoadFramesProgress {
+  current: number
+  total: number
+  message: string
+}
+
+export async function loadFrames(
+  paths: string[],
+  onProgress: (progress: LoadFramesProgress) => void,
+): Promise<LoadFramesResult> {
+  const channel = new Channel<LoadFramesProgress>()
+  channel.onmessage = onProgress
+  return invoke('load_frames', { paths, onProgress: channel })
 }
 
 export async function closeAllImages(): Promise<void> {

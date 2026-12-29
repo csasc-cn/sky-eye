@@ -299,6 +299,13 @@ pub struct LoadFramesResult {
     pub total: usize,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct LoadFramesProgress {
+    pub current: usize,
+    pub total: usize,
+    pub message: String,
+}
+
 #[derive(Debug, Serialize)]
 pub struct BlinkState {
     pub current_index: usize,
@@ -311,6 +318,7 @@ pub async fn load_frames(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     paths: Vec<String>,
+    on_progress: Channel<LoadFramesProgress>,
 ) -> Result<LoadFramesResult, String> {
     state
         .pending_measurements
@@ -335,9 +343,19 @@ pub async fn load_frames(
     };
     let load_paths = paths.clone();
     let time_settings = settings.time.clone();
+    let total_paths = load_paths.len();
     let registry = tokio::task::spawn_blocking(move || {
         let mut registry = fits::registry::FrameRegistry::default();
-        for path in load_paths {
+        for (index, path) in load_paths.into_iter().enumerate() {
+            let name = std::path::Path::new(&path)
+                .file_name()
+                .map(|value| value.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.clone());
+            let _ = on_progress.send(LoadFramesProgress {
+                current: index,
+                total: total_paths,
+                message: format!("读取 {}/{}：{name}", index + 1, total_paths),
+            });
             let mut frame = fits::reader::load_fits(&path)?;
             frame.metadata.exposure = frame.metadata.exposure.map(|value| value * exposure_factor);
             if let Some(value) = frame.metadata.date_obs.clone() {
@@ -350,6 +368,11 @@ pub async fn load_frames(
             }
             registry.push_loaded(frame)?;
         }
+        let _ = on_progress.send(LoadFramesProgress {
+            current: total_paths,
+            total: total_paths,
+            message: format!("已读取 {total_paths} 帧"),
+        });
         Ok::<_, String>(registry)
     })
     .await

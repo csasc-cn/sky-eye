@@ -13,7 +13,9 @@ import {
 } from '../lib/tauri'
 import { Button } from './ui/button'
 import { Dialog, DialogSurface } from './ui/dialog'
-import { Field, Input, Select } from './ui/form'
+import { Checkbox, Field, Input } from './ui/form'
+import { Progress } from './ui/progress'
+import { Select } from './ui/select'
 
 interface Props {
   config: AppConfig | null
@@ -34,6 +36,39 @@ const tabs: Array<{ id: Tab; label: string }> = [
   { id: 'photometry', label: '光度与报告' },
   { id: 'data', label: '数据与更新' },
   { id: 'about', label: '关于' },
+]
+
+const dateObsOptions = [
+  { value: 'start', label: '曝光开始' },
+  { value: 'midpoint', label: '曝光中点' },
+  { value: 'end', label: '曝光结束' },
+]
+
+const exposureUnitOptions = [
+  { value: 'seconds', label: '秒' },
+  { value: 'milliseconds', label: '毫秒' },
+  { value: 'minutes', label: '分钟' },
+]
+
+const plateModelOptions = [
+  { value: 'linear', label: '线性' },
+  { value: 'quadratic', label: '二次' },
+  { value: 'cubic', label: '三次' },
+]
+
+const apertureModeOptions = [
+  { value: 'adaptive', label: '自适应 FWHM' },
+  { value: 'fixed', label: '固定像素' },
+]
+
+const reportFormatOptions = [
+  { value: 'ades2022_psv', label: 'ADES 2022 PSV' },
+  { value: 'mpc1992_80_column', label: 'MPC 80-column' },
+]
+
+const jplModeOptions = [
+  { value: 'auto', label: '自动（失败回退本地）' },
+  { value: 'offline', label: '离线（仅 MPCORB）' },
 ]
 
 const referenceBandOptions: Array<{
@@ -86,12 +121,7 @@ function Check({
 }) {
   return (
     <label className="flex h-8 cursor-pointer items-center gap-2">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(event) => onChange(event.target.checked)}
-        className="accent-sky-primary"
-      />
+      <Checkbox checked={checked} onChange={(event) => onChange(event.target.checked)} />
       <span className="text-body-sm text-sky-ink-muted">{label}</span>
     </label>
   )
@@ -701,39 +731,32 @@ export function SettingsDialog({
                     <Field label="DATE-OBS 表示">
                       <Select
                         value={draft.time.date_obs_reference}
-                        onChange={(e) =>
+                        options={dateObsOptions}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
                             time: {
                               ...draft.time,
-                              date_obs_reference: e.target
-                                .value as AppConfig['time']['date_obs_reference'],
+                              date_obs_reference: value as AppConfig['time']['date_obs_reference'],
                             },
                           })
                         }
-                      >
-                        <option value="start">曝光开始</option>
-                        <option value="midpoint">曝光中点</option>
-                        <option value="end">曝光结束</option>
-                      </Select>
+                      />
                     </Field>
                     <Field label="曝光时间单位">
                       <Select
                         value={draft.time.exposure_unit}
-                        onChange={(e) =>
+                        options={exposureUnitOptions}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
                             time: {
                               ...draft.time,
-                              exposure_unit: e.target.value as AppConfig['time']['exposure_unit'],
+                              exposure_unit: value as AppConfig['time']['exposure_unit'],
                             },
                           })
                         }
-                      >
-                        <option value="seconds">秒</option>
-                        <option value="milliseconds">毫秒</option>
-                        <option value="minutes">分钟</option>
-                      </Select>
+                      />
                     </Field>
                     <Field label="时间精度 · s">
                       <Input
@@ -894,20 +917,17 @@ export function SettingsDialog({
                     <Field label="WCS 模型">
                       <Select
                         value={draft.reduction.plate_model}
-                        onChange={(e) =>
+                        options={plateModelOptions}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
                             reduction: {
                               ...draft.reduction,
-                              plate_model: e.target.value as AppConfig['reduction']['plate_model'],
+                              plate_model: value as AppConfig['reduction']['plate_model'],
                             },
                           })
                         }
-                      >
-                        <option value="linear">线性</option>
-                        <option value="quadratic">二次</option>
-                        <option value="cubic">三次</option>
-                      </Select>
+                      />
                     </Field>
                   </div>
                 </section>
@@ -922,40 +942,35 @@ export function SettingsDialog({
                     <Field label="参考星表波段">
                       <Select
                         value={draft.photometry.reference_band}
-                        onChange={(e) =>
+                        options={referenceBandOptions.map((option) => ({
+                          value: option.value,
+                          label: option.label,
+                        }))}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
                             photometry: {
                               ...draft.photometry,
-                              reference_band: e.target
-                                .value as AppConfig['photometry']['reference_band'],
+                              reference_band: value as AppConfig['photometry']['reference_band'],
                             },
                           })
                         }
-                      >
-                        {referenceBandOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </Select>
+                      />
                     </Field>
                     <Field label="孔径模式">
                       <Select
                         value={draft.photometry.aperture_mode}
-                        onChange={(e) =>
+                        options={apertureModeOptions}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
                             photometry: {
                               ...draft.photometry,
-                              aperture_mode: e.target.value as 'adaptive' | 'fixed',
+                              aperture_mode: value as 'adaptive' | 'fixed',
                             },
                           })
                         }
-                      >
-                        <option value="adaptive">自适应 FWHM</option>
-                        <option value="fixed">固定像素</option>
-                      </Select>
+                      />
                     </Field>
                     <Field label="孔径 · FWHM 倍数">
                       <Input
@@ -1105,35 +1120,30 @@ export function SettingsDialog({
                     <Field label="默认格式">
                       <Select
                         value={draft.report.default_format}
-                        onChange={(e) =>
+                        options={reportFormatOptions}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
                             report: {
                               ...draft.report,
-                              default_format: e.target
-                                .value as AppConfig['report']['default_format'],
+                              default_format: value as AppConfig['report']['default_format'],
                             },
                           })
                         }
-                      >
-                        <option value="ades2022_psv">ADES 2022 PSV</option>
-                        <option value="mpc1992_80_column">MPC 80-column</option>
-                      </Select>
+                      />
                     </Field>
                     <Field label="观测滤镜 / fltr">
                       <Select
                         className="font-mono"
                         value={draft.report.band}
-                        onChange={(e) =>
-                          setDraft({ ...draft, report: { ...draft.report, band: e.target.value } })
+                        options={reportBandOptions.map((option) => ({
+                          value: option.value,
+                          label: `${option.value} · ${option.label}`,
+                        }))}
+                        onValueChange={(value) =>
+                          setDraft({ ...draft, report: { ...draft.report, band: value } })
                         }
-                      >
-                        {reportBandOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.value} · {option.label}
-                          </option>
-                        ))}
-                      </Select>
+                      />
                     </Field>
                     <Check
                       checked={draft.report.include_magnitude}
@@ -1251,16 +1261,14 @@ export function SettingsDialog({
                     <Field label="JPL 在线复核">
                       <Select
                         value={draft.data.jpl_mode}
-                        onChange={(e) =>
+                        options={jplModeOptions}
+                        onValueChange={(value) =>
                           setDraft({
                             ...draft,
-                            data: { ...draft.data, jpl_mode: e.target.value as 'auto' | 'offline' },
+                            data: { ...draft.data, jpl_mode: value as 'auto' | 'offline' },
                           })
                         }
-                      >
-                        <option value="auto">自动（失败回退本地）</option>
-                        <option value="offline">离线（仅 MPCORB）</option>
-                      </Select>
+                      />
                     </Field>
                     <Field label="JPL 超时 · s">
                       <Input
@@ -1370,14 +1378,10 @@ export function SettingsDialog({
                         </div>
                       )}
                       {updateStatus === 'installing' && (
-                        <div className="mt-3 h-1 overflow-hidden rounded-full bg-sky-hairline">
-                          <div
-                            className={`h-full bg-sky-primary transition-[width] ${updateProgress == null ? 'w-1/3 animate-pulse' : ''}`}
-                            style={
-                              updateProgress == null ? undefined : { width: `${updateProgress}%` }
-                            }
-                          />
-                        </div>
+                        <Progress
+                          className="mt-3"
+                          value={updateProgress == null ? null : updateProgress / 100}
+                        />
                       )}
                     </div>
                     {updateStatus === 'available' && (

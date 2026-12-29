@@ -94,61 +94,81 @@
   --text-tab--font-family: var(--font-sans);
 }
 
-html {
-  color-scheme: dark;
+@keyframes progress-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(300%);
+  }
 }
 
-body {
-  margin: 0;
-  padding: 0;
-  background: var(--color-sky-canvas);
-  color: var(--color-sky-ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
+@layer base {
+  html {
+    color-scheme: dark;
+  }
 
-button,
-input,
-select {
-  font-family: inherit;
-}
+  body {
+    margin: 0;
+    padding: 0;
+    background: var(--color-sky-canvas);
+    color: var(--color-sky-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible,
-[tabindex]:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-sky-primary-focus) 70%, transparent);
-  outline-offset: 2px;
-}
+  button,
+  input,
+  select {
+    font-family: inherit;
+  }
 
-::selection {
-  background: var(--color-sky-selection);
-  color: var(--color-sky-ink);
-}
+  input[type='number']::-webkit-inner-spin-button,
+  input[type='number']::-webkit-outer-spin-button {
+    margin: 0;
+    -webkit-appearance: none;
+  }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
+  button:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--color-sky-primary-focus) 70%, transparent);
+    outline-offset: 2px;
+  }
 
-::-webkit-scrollbar-thumb {
-  background: var(--color-sky-hairline-strong);
-  border: 2px solid var(--color-sky-canvas);
-  border-radius: 9999px;
-}
+  ::selection {
+    background: var(--color-sky-selection);
+    color: var(--color-sky-ink);
+  }
 
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-sky-hairline-tertiary);
-}
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
 
-* {
-  box-sizing: border-box;
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-sky-hairline-strong);
+    border: 2px solid var(--color-sky-canvas);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-sky-hairline-tertiary);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
