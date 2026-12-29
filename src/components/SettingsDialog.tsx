@@ -1,19 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { open, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { check } from '@tauri-apps/plugin-updater'
-import {
-  Database,
-  Gauge,
-  Info,
-  MapPinned,
-  RefreshCw,
-  SlidersHorizontal,
-  Telescope,
-  Upload,
-  X,
-} from 'lucide-react'
+import { RefreshCw, Upload, X } from 'lucide-react'
 import {
   loadAppConfigFile,
   saveAppConfigFile,
@@ -22,6 +12,7 @@ import {
   type MpcorbManifest,
 } from '../lib/tauri'
 import { Button } from './ui/button'
+import { Dialog, DialogSurface } from './ui/dialog'
 import { Field, Input, Select } from './ui/form'
 
 interface Props {
@@ -36,13 +27,13 @@ interface Props {
 
 type Tab = 'station' | 'instrument' | 'reduction' | 'photometry' | 'data' | 'about'
 
-const tabs: Array<{ id: Tab; label: string; icon: typeof MapPinned }> = [
-  { id: 'station', label: '台站与报告', icon: MapPinned },
-  { id: 'instrument', label: '仪器与时间', icon: Telescope },
-  { id: 'reduction', label: '归算与星点', icon: Gauge },
-  { id: 'photometry', label: '光度与输出', icon: SlidersHorizontal },
-  { id: 'data', label: '数据管理', icon: Database },
-  { id: 'about', label: '关于', icon: Info },
+const tabs: Array<{ id: Tab; label: string }> = [
+  { id: 'station', label: '台站' },
+  { id: 'instrument', label: '仪器' },
+  { id: 'reduction', label: '归算' },
+  { id: 'photometry', label: '光度与报告' },
+  { id: 'data', label: '数据与更新' },
+  { id: 'about', label: '关于' },
 ]
 
 const referenceBandOptions: Array<{
@@ -71,8 +62,6 @@ const reportBandOptions = [
   { value: 'z', label: 'z (Sloan)', system: 'Sloan' },
 ]
 
-const reservedReductionHint = '预留设置，对应功能尚未落地，解算暂不读取，修改不生效。'
-
 function optionalNumber(value: string): number | undefined {
   if (!value.trim()) return undefined
   const parsed = Number(value)
@@ -90,25 +79,20 @@ function Check({
   checked,
   onChange,
   label,
-  hint,
 }: {
   checked: boolean
   onChange: (value: boolean) => void
   label: string
-  hint?: string
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2">
+    <label className="flex h-8 cursor-pointer items-center gap-2">
       <input
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 accent-sky-primary"
+        className="accent-sky-primary"
       />
-      <span>
-        <span className="block text-label text-sky-body">{label}</span>
-        {hint && <span className="mt-0.5 block text-label leading-4 text-sky-mute">{hint}</span>}
-      </span>
+      <span className="text-body-sm text-sky-ink-muted">{label}</span>
     </label>
   )
 }
@@ -144,7 +128,7 @@ export function SettingsDialog({
     'idle' | 'checking' | 'current' | 'available' | 'installing' | 'error'
   >('idle')
   const [availableUpdate, setAvailableUpdate] = useState<Awaited<ReturnType<typeof check>>>(null)
-  const [updateMessage, setUpdateMessage] = useState('打开本页时自动检查，也可以手动重新检查。')
+  const [updateMessage, setUpdateMessage] = useState('')
   const [updateProgress, setUpdateProgress] = useState<number | null>(null)
   const [mpcorbError, setMpcorbError] = useState<string | null>(null)
   const checkedUpdate = useRef(false)
@@ -269,42 +253,24 @@ export function SettingsDialog({
     void checkSoftwareUpdate()
   }, [checkSoftwareUpdate, tab])
 
-  const activeDescription = useMemo(
-    () =>
-      ({
-        station: 'MPC 身份、观测地点和报告署名',
-        instrument: '生成 WCS 初值并正确解释 FITS 时间',
-        reduction: 'Gaia 匹配、星点筛选和解算质量门限',
-        photometry: '将参考星表波段与报告滤镜明确分离',
-        data: '本地 MPCORB 更新与覆盖层显示偏好',
-        about: '版本信息、更新状态和发行渠道',
-      })[tab],
-    [tab],
-  )
-
   if (!draft)
     return (
-      <div
-        className="fixed inset-x-0 bottom-0 top-9 z-[120] grid place-items-center bg-black/50 px-4"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="settings-loading-title"
-      >
-        <section className="w-[360px] rounded-lg border border-sky-hairline bg-sky-canvas-soft p-5">
+      <Dialog aria-modal="true" aria-labelledby="settings-loading-title">
+        <DialogSurface className="w-[360px] p-5">
           <div className="flex items-center justify-between">
-            <h2 id="settings-loading-title" className="text-body-sm font-medium text-sky-ink">
+            <h2 id="settings-loading-title" className="text-heading text-sky-ink">
               软件设置
             </h2>
-            <Button variant="ghost" size="icon" onClick={onClose}>
+            <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭设置">
               <X size={15} />
             </Button>
           </div>
-          <p className="mt-3 text-label text-sky-mute">
-            配置尚未加载。请关闭后重试；若持续出现，请检查 config/settings.json。
-          </p>
-        </section>
-      </div>
+          <p className="mt-3 text-body-sm text-sky-ink-subtle">配置尚未加载。</p>
+        </DialogSurface>
+      </Dialog>
     )
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(config)
 
   const selectTab = (next: Tab) => {
     setError(null)
@@ -325,60 +291,49 @@ export function SettingsDialog({
   }
 
   return (
-    <div
-      className="fixed inset-x-0 bottom-0 top-9 z-[120] grid place-items-center bg-black/50 px-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="settings-title"
-    >
-      <section className="flex h-[min(760px,calc(100vh-64px))] w-[min(980px,calc(100vw-28px))] overflow-hidden rounded-lg border border-sky-hairline bg-sky-canvas-soft">
-        <aside className="flex w-48 shrink-0 flex-col border-r border-sky-hairline bg-sky-canvas-soft">
-          <div className="border-b border-sky-hairline px-4 py-4">
-            <h2 id="settings-title" className="text-body-sm font-medium text-sky-ink">
+    <Dialog aria-modal="true" aria-labelledby="settings-title">
+      <DialogSurface className="h-[min(720px,calc(100vh-56px))] w-[min(920px,calc(100vw-32px))] flex-row">
+        <aside className="flex w-52 shrink-0 flex-col border-r border-sky-hairline bg-sky-surface-1">
+          <div className="flex h-14 items-center px-4">
+            <h2 id="settings-title" className="text-heading text-sky-ink">
               软件设置
             </h2>
-            <p className="mt-1 text-caption-mono text-sky-mute">schema v{draft.schema_version}</p>
           </div>
-          <nav className="flex-1 space-y-1 p-2" aria-label="设置分类">
+          <nav className="flex-1 space-y-0.5 px-2 py-1" aria-label="设置分类">
             {tabs.map((item) => {
-              const Icon = item.icon
               return (
                 <button
                   key={item.id}
                   onClick={() => selectTab(item.id)}
-                  className={`flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-label transition-colors ${tab === item.id ? 'relative bg-sky-control-hover text-sky-ink before:absolute before:left-0 before:top-1/2 before:h-4 before:w-0.5 before:-translate-y-1/2 before:rounded-full before:bg-sky-primary' : 'text-sky-body hover:bg-sky-control-hover hover:text-sky-ink'}`}
+                  aria-current={tab === item.id ? 'page' : undefined}
+                  className={`h-8 w-full rounded-lg px-3 text-left text-body-sm transition-colors ${
+                    tab === item.id
+                      ? 'bg-sky-surface-3 text-sky-ink'
+                      : 'text-sky-ink-subtle hover:bg-sky-surface-2 hover:text-sky-ink'
+                  }`}
                 >
-                  <Icon size={14} />
                   {item.label}
                 </button>
               )
             })}
           </nav>
-          <div className="border-t border-sky-hairline p-3 text-label leading-4 text-sky-mute">
-            保存时校验配置，并原子替换原文件。
-          </div>
         </aside>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex shrink-0 items-center justify-between border-b border-sky-hairline px-6 py-4">
-            <div>
-              <div className="text-body-sm font-medium text-sky-ink">
-                {tabs.find((item) => item.id === tab)?.label}
-              </div>
-              <p className="mt-1 text-label text-sky-mute">{activeDescription}</p>
+        <div className="flex min-w-0 flex-1 flex-col bg-sky-canvas">
+          <header className="flex h-14 shrink-0 items-center justify-between border-b border-sky-hairline px-6">
+            <div className="text-heading text-sky-ink">
+              {tabs.find((item) => item.id === tab)?.label}
             </div>
             <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭设置">
               <X size={15} />
             </Button>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+          <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6">
             {tab === 'station' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <section>
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    观测地点
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">观测地点</h3>
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="MPC 台站代码">
                       <Input
@@ -452,7 +407,7 @@ export function SettingsDialog({
                         }
                       />
                     </Field>
-                    <Field label="DUT1 · 秒（填写时更新 EOP 时间）">
+                    <Field label="DUT1 · s">
                       <Input
                         type="number"
                         min="-1"
@@ -476,9 +431,7 @@ export function SettingsDialog({
                   </div>
                 </section>
                 <section className="border-t border-sky-hairline pt-5">
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    署名与设备
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">署名与设备</h3>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="提交者">
                       <Input
@@ -498,8 +451,9 @@ export function SettingsDialog({
                         placeholder="CCD / CMOS"
                       />
                     </Field>
-                    <Field label="观测者" hint="多人使用逗号分隔">
+                    <Field label="观测者">
                       <Input
+                        title="多人使用逗号分隔"
                         value={draft.station.observer_names.join(', ')}
                         onChange={(e) =>
                           setDraft({
@@ -512,8 +466,9 @@ export function SettingsDialog({
                         }
                       />
                     </Field>
-                    <Field label="测量者" hint="多人使用逗号分隔">
+                    <Field label="测量者">
                       <Input
+                        title="多人使用逗号分隔"
                         value={draft.station.measurer_names.join(', ')}
                         onChange={(e) =>
                           setDraft({
@@ -576,11 +531,9 @@ export function SettingsDialog({
             )}
 
             {tab === 'instrument' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <section>
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    比例与方向
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">比例与方向</h3>
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="焦距 · mm">
                       <Input
@@ -743,9 +696,7 @@ export function SettingsDialog({
                   </div>
                 </section>
                 <section className="border-t border-sky-hairline pt-5">
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    FITS 时间
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">FITS 时间</h3>
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="DATE-OBS 表示">
                       <Select
@@ -836,11 +787,9 @@ export function SettingsDialog({
             )}
 
             {tab === 'reduction' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <section>
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    星点提取
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">星点提取</h3>
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="检测阈值 · σ">
                       <Input
@@ -874,67 +823,11 @@ export function SettingsDialog({
                         }
                       />
                     </Field>
-                    <Field label="质心收敛 RMS" hint={reservedReductionHint}>
-                      <Input
-                        type="number"
-                        step="0.01"
-                        disabled
-                        value={draft.reduction.maximum_centroid_fit_rms}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            reduction: {
-                              ...draft.reduction,
-                              maximum_centroid_fit_rms: Number(e.target.value),
-                            },
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field label="质心搜索半径 · px" hint={reservedReductionHint}>
-                      <Input
-                        type="number"
-                        step="0.05"
-                        disabled
-                        value={draft.reduction.centroid_search_radius_px}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            reduction: {
-                              ...draft.reduction,
-                              centroid_search_radius_px: Number(e.target.value),
-                            },
-                          })
-                        }
-                      />
-                    </Field>
-                    <Field label="质心方法" hint={reservedReductionHint}>
-                      <Select
-                        disabled
-                        value={draft.reduction.centroid_method}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            reduction: {
-                              ...draft.reduction,
-                              centroid_method: e.target.value as 'gaussian_window',
-                            },
-                          })
-                        }
-                      >
-                        <option value="gaussian_window">Gaussian-window 质心</option>
-                      </Select>
-                    </Field>
                   </div>
                 </section>
                 <section className="border-t border-sky-hairline pt-5">
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    Gaia DR3 匹配
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">Gaia DR3 匹配</h3>
                   <div className="grid grid-cols-3 gap-3">
-                    <Field label="天文星表" hint={reservedReductionHint}>
-                      <Input value="Gaia DR3" disabled />
-                    </Field>
                     <Field label="亮端限制 · G">
                       <Input
                         type="number"
@@ -982,23 +875,6 @@ export function SettingsDialog({
                         }
                       />
                     </Field>
-                    <Field label="初始匹配半径 · px" hint={reservedReductionHint}>
-                      <Input
-                        type="number"
-                        step="0.1"
-                        disabled
-                        value={draft.reduction.initial_match_radius_px}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            reduction: {
-                              ...draft.reduction,
-                              initial_match_radius_px: Number(e.target.value),
-                            },
-                          })
-                        }
-                      />
-                    </Field>
                     <Field label="位置残差上限 · arcsec">
                       <Input
                         type="number"
@@ -1015,10 +891,7 @@ export function SettingsDialog({
                         }
                       />
                     </Field>
-                    <Field
-                      label="WCS 模型"
-                      hint="请求的最高阶数；仅在残差趋势与验证通过时启用 SIP 畸变修正。"
-                    >
+                    <Field label="WCS 模型">
                       <Select
                         value={draft.reduction.plate_model}
                         onChange={(e) =>
@@ -1036,46 +909,17 @@ export function SettingsDialog({
                         <option value="cubic">三次</option>
                       </Select>
                     </Field>
-                    <Field label="图像对齐参考星" hint={reservedReductionHint}>
-                      <Input
-                        type="number"
-                        disabled
-                        value={draft.reduction.alignment_reference_stars}
-                        onChange={(e) =>
-                          setDraft({
-                            ...draft,
-                            reduction: {
-                              ...draft.reduction,
-                              alignment_reference_stars: Number(e.target.value),
-                            },
-                          })
-                        }
-                      />
-                    </Field>
                   </div>
                 </section>
               </div>
             )}
 
             {tab === 'photometry' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <section>
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    REFCAT2 定标
-                  </h3>
-                  <p className="mb-4 text-label leading-4 text-sky-mute">
-                    <span className="font-medium text-sky-ink">标准波段与观测滤镜分开记录。</span>{' '}
-                    ADES 的 <span className="font-mono">band</span> 来自实际定标使用的 REFCAT2
-                    波段；非 Clear 滤镜另写入 <span className="font-mono">fltr</span>。
-                  </p>
+                  <h3 className="mb-3 text-section text-sky-ink">REFCAT2 定标</h3>
                   <div className="grid grid-cols-3 gap-3">
-                    <Field label="光度星表">
-                      <Input value="ATLAS REFCAT2" disabled />
-                    </Field>
-                    <Field
-                      label="参考星表波段"
-                      hint={`TAP 字段：${referenceBandOptions.find((option) => option.value === draft.photometry.reference_band)?.column}`}
-                    >
+                    <Field label="参考星表波段">
                       <Select
                         value={draft.photometry.reference_band}
                         onChange={(e) =>
@@ -1252,14 +1096,11 @@ export function SettingsDialog({
                         })
                       }
                       label="拟合颜色项"
-                      hint="可疑目标没有已知颜色时建议关闭"
                     />
                   </div>
                 </section>
                 <section className="border-t border-sky-hairline pt-5">
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    报告输出
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">报告输出</h3>
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="默认格式">
                       <Select
@@ -1340,55 +1181,52 @@ export function SettingsDialog({
             )}
 
             {tab === 'data' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <section>
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    MPCORB
-                  </h3>
-                  <div className="mb-3 flex items-start justify-between gap-5">
+                  <h3 className="mb-3 text-section text-sky-ink">MPCORB</h3>
+                  <div className="mb-4 flex items-start justify-between gap-5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`h-2 w-2 rounded-full ${mpcorb ? 'bg-sky-success' : 'bg-sky-mute'}`}
+                          className={`h-1.5 w-1.5 rounded-full ${mpcorb ? 'bg-sky-success' : 'bg-sky-ink-tertiary'}`}
                         />
-                        <span className="text-tab text-sky-ink">
-                          {mpcorb ? '本地轨道数据库可用' : '尚未安装本地轨道数据库'}
+                        <span className="text-body-sm text-sky-ink">
+                          {mpcorb ? '本地轨道数据库可用' : '未安装轨道数据库'}
                         </span>
                       </div>
                       {mpcorb ? (
-                        <div className="mt-2 space-y-1 text-caption-mono text-sky-mute">
+                        <div className="mt-1.5 space-y-0.5 text-caption-mono text-sky-ink-subtle">
                           <div>
                             {mpcorb.record_count.toLocaleString()} 条轨道 · 更新于{' '}
                             {new Date(mpcorb.downloaded_unix * 1000).toLocaleString()}
                           </div>
-                          <div className="break-all">SHA-256 {mpcorb.sha256}</div>
-                          <div>索引格式 {mpcorb.parser_version}</div>
+                          <div className="break-all text-sky-ink-tertiary">
+                            SHA-256 {mpcorb.sha256} · v{mpcorb.parser_version}
+                          </div>
                         </div>
-                      ) : (
-                        <p className="mt-2 text-label leading-4 text-sky-mute">
-                          下载后才能显示已知目标并匹配可疑目标 tracklet。
-                        </p>
-                      )}
+                      ) : null}
                       {mpcorbError && (
-                        <p className="mt-3 text-label leading-4 text-sky-error">{mpcorbError}</p>
+                        <p className="mt-2 text-label leading-4 text-sky-error">{mpcorbError}</p>
                       )}
                     </div>
-                    <Button
-                      size="sm"
-                      onClick={() => void importMpcorbDatabase()}
-                      disabled={mpcorbBusy}
-                    >
-                      <Upload size={13} />
-                      从本地导入
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={() => void updateMpcorbDatabase()}
-                      disabled={mpcorbBusy}
-                    >
-                      <RefreshCw size={13} className={mpcorbBusy ? 'animate-spin' : ''} />
-                      {mpcorbBusy ? '正在处理…' : mpcorb ? '立即更新' : '下载数据库'}
-                    </Button>
+                    <div className="flex shrink-0 gap-2">
+                      <Button
+                        size="sm"
+                        onClick={() => void importMpcorbDatabase()}
+                        disabled={mpcorbBusy}
+                      >
+                        <Upload size={13} />
+                        从本地导入
+                      </Button>
+                      <Button
+                        size="sm"
+                        onClick={() => void updateMpcorbDatabase()}
+                        disabled={mpcorbBusy}
+                      >
+                        <RefreshCw size={13} className={mpcorbBusy ? 'animate-spin' : ''} />
+                        {mpcorbBusy ? '正在处理…' : mpcorb ? '立即更新' : '下载数据库'}
+                      </Button>
+                    </div>
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     <Check
@@ -1397,7 +1235,6 @@ export function SettingsDialog({
                         setDraft({ ...draft, data: { ...draft.data, mpcorb_auto_update: value } })
                       }
                       label="启动时检查更新"
-                      hint="每天最多检查一次；失败保留上一有效版本"
                     />
                     <Field label="最大建议年龄 · h">
                       <Input
@@ -1442,9 +1279,7 @@ export function SettingsDialog({
                   </div>
                 </section>
                 <section className="border-t border-sky-hairline pt-5">
-                  <h3 className="mb-3 text-label uppercase tracking-[0.12em] text-sky-mute">
-                    已知目标覆盖层
-                  </h3>
+                  <h3 className="mb-3 text-section text-sky-ink">已知目标覆盖层</h3>
                   <div className="grid grid-cols-3 gap-3">
                     <Field label="主带显示极限 · mag">
                       <Input
@@ -1495,33 +1330,20 @@ export function SettingsDialog({
                       />
                     </Field>
                   </div>
-                  <p className="mt-3 text-label leading-4 text-sky-mute">
-                    星等限制只影响覆盖层显示，不参与本地匹配候选的硬过滤。
-                  </p>
                 </section>
               </div>
             )}
 
             {tab === 'about' && (
-              <div className="space-y-5">
+              <div className="space-y-6">
                 <section>
-                  <h3 className="text-body-lg font-semibold tracking-tight text-sky-ink">
-                    Sky Eye
-                  </h3>
-                  <p className="mt-1 text-label text-sky-mute">
-                    面向小行星搜索、测量与 MPC 报告的桌面图像处理工具
-                  </p>
-                  <p className="mt-1 text-caption-mono text-sky-mute">version {appVersion}</p>
+                  <div className="text-title text-sky-ink">SkyEye</div>
+                  <p className="mt-1 text-caption-mono text-sky-ink-subtle">{appVersion}</p>
                 </section>
 
-                <section>
+                <section className="border-t border-sky-hairline pt-5">
                   <div className="mb-3 flex items-center justify-between">
-                    <div>
-                      <h3 className="text-label uppercase tracking-[0.12em] text-sky-mute">
-                        软件更新
-                      </h3>
-                      <p className="mt-1 text-label text-sky-mute">打开本页时自动检查发行版</p>
-                    </div>
+                    <h3 className="text-section text-sky-ink">软件更新</h3>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -1538,12 +1360,12 @@ export function SettingsDialog({
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <div
-                        className={`text-body-sm ${updateStatus === 'error' ? 'text-sky-error' : 'text-sky-body'}`}
+                        className={`text-body-sm ${updateStatus === 'error' ? 'text-sky-error' : 'text-sky-ink-muted'}`}
                       >
-                        {updateMessage}
+                        {updateMessage || '尚未检查'}
                       </div>
                       {availableUpdate?.body && (
-                        <div className="mt-2 max-h-28 overflow-y-auto whitespace-pre-wrap text-label leading-4 text-sky-mute">
+                        <div className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap text-label leading-5 text-sky-ink-subtle">
                           {availableUpdate.body}
                         </div>
                       )}
@@ -1564,19 +1386,15 @@ export function SettingsDialog({
                       </Button>
                     )}
                   </div>
-                  <p className="mt-2 text-label leading-4 text-sky-mute">
-                    更新包必须通过 Tauri updater 签名校验；安装完成后应用会自动重新启动。
-                  </p>
                 </section>
               </div>
             )}
           </div>
 
-          <footer className="shrink-0 border-t border-sky-hairline bg-sky-canvas-soft px-6 py-3">
+          <footer className="shrink-0 border-t border-sky-hairline bg-sky-surface-1 px-6 py-3">
             {error && <p className="mb-2 text-label leading-4 text-sky-error">{error}</p>}
             <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-caption-mono text-sky-mute">config/settings.json</span>
+              <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" onClick={openConfigFile} disabled={saving}>
                   打开 JSON
                 </Button>
@@ -1589,18 +1407,23 @@ export function SettingsDialog({
                   variant="ghost"
                   size="sm"
                   onClick={() => config && setDraft(structuredClone(config))}
-                  disabled={!config || saving}
+                  disabled={!dirty || saving}
                 >
                   恢复已保存内容
                 </Button>
-                <Button variant="primary" size="sm" onClick={save} disabled={saving || !!error}>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={save}
+                  disabled={!dirty || saving || !!error}
+                >
                   {saving ? '保存中…' : '保存设置'}
                 </Button>
               </div>
             </div>
           </footer>
         </div>
-      </section>
-    </div>
+      </DialogSurface>
+    </Dialog>
   )
 }

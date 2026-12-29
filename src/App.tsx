@@ -1074,7 +1074,7 @@ function App() {
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="relative h-screen w-screen flex flex-col bg-sky-canvas-soft-2 overflow-hidden">
+      <div className="relative flex h-screen w-screen flex-col overflow-hidden bg-sky-canvas">
         <TitleBar
           settingsOpen={settingsOpen}
           onSettings={() => setSettingsOpen((value) => !value)}
@@ -1148,7 +1148,7 @@ function App() {
           <div className="h-4 w-px bg-sky-hairline" aria-hidden="true" />
           <IconButton
             variant="tool"
-            className={scienceOpen ? 'bg-sky-control-hover text-sky-ink' : ''}
+            className={scienceOpen ? 'bg-sky-surface-3 text-sky-ink' : ''}
             onClick={() => setScienceOpen((open) => !open)}
             disabled={measurements.length === 0}
             aria-pressed={scienceOpen}

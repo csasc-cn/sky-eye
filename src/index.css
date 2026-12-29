@@ -1,67 +1,82 @@
 @import 'tailwindcss';
 
 @theme {
-  --color-sky-canvas: #111111;
-  --color-sky-canvas-soft: #0d0d0d;
-  --color-sky-canvas-soft-2: #0a0a0a;
-  --color-sky-canvas-viewer: #000000;
-  --color-sky-ink: #ededed;
-  --color-sky-body: #a1a1a1;
-  --color-sky-mute: #666666;
-  --color-sky-hairline: #2a2a2a;
-  --color-sky-hairline-strong: #404040;
-  --color-sky-primary: #0070f3;
-  --color-sky-primary-hover: #0058cc;
-  --color-sky-control: #171717;
-  --color-sky-control-hover: #1f1f1f;
-  --color-sky-overlay: #141414;
-  --color-sky-accent-green: #38d9a9;
-  --color-sky-accent-yellow: #ffd43b;
-  --color-sky-accent-red: #ff6b6b;
-  --color-sky-link: #74c0fc;
-  --color-sky-success: #38d9a9;
-  --color-sky-error: #ff6b6b;
-  --color-sky-warning: #ffd43b;
-  --color-sky-selection: #1a3a5c;
+  --color-sky-canvas: #010102;
+  --color-sky-surface-1: #0f1011;
+  --color-sky-surface-2: #141516;
+  --color-sky-surface-3: #18191a;
+  --color-sky-surface-4: #191a1b;
+  --color-sky-viewer: #000000;
+  --color-sky-ink: #f7f8f8;
+  --color-sky-ink-muted: #d0d6e0;
+  --color-sky-ink-subtle: #8a8f98;
+  --color-sky-ink-tertiary: #62666d;
+  --color-sky-hairline: #23252a;
+  --color-sky-hairline-strong: #34343a;
+  --color-sky-hairline-tertiary: #3e3e44;
+  --color-sky-primary: #5e6ad2;
+  --color-sky-primary-hover: #828fff;
+  --color-sky-primary-focus: #5e69d1;
   --color-sky-on-primary: #ffffff;
+  --color-sky-overlay: #000000;
+  --color-sky-accent-green: #3aa675;
+  --color-sky-accent-yellow: #c9a24b;
+  --color-sky-accent-red: #d86672;
+  --color-sky-link: #828fff;
+  --color-sky-success: #27a644;
+  --color-sky-error: #d86672;
+  --color-sky-warning: #c9a24b;
+  --color-sky-selection: #232842;
 
-  --font-sans:
-    'IBM Plex Sans Variable', 'PingFang SC', 'Noto Sans SC Variable', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
+  --font-sans: 'Inter Variable', 'Noto Sans SC Variable', 'PingFang SC', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'SFMono-Regular', 'Cascadia Code', Consolas, monospace;
 
-  /* 字号刻度（docs/05-design.md 排版章节） */
-  --text-label: 11px;
-  --text-label--line-height: 14px;
-  --text-label--font-weight: 500;
-  --text-label--letter-spacing: 0.5px;
+  --text-label: 12px;
+  --text-label--line-height: 16px;
+  --text-label--font-weight: 450;
   --text-label--font-family: var(--font-sans);
 
-  --text-caption-mono: 11px;
-  --text-caption-mono--line-height: 14px;
+  --text-caption-mono: 12px;
+  --text-caption-mono--line-height: 16px;
   --text-caption-mono--font-weight: 400;
-  --text-caption-mono--letter-spacing: 0.5px;
   --text-caption-mono--font-family: var(--font-mono);
 
   --text-caption: 12px;
-  --text-caption--line-height: 16px;
+  --text-caption--line-height: 17px;
   --text-caption--font-family: var(--font-mono);
 
   --text-body-sm: 13px;
-  --text-body-sm--line-height: 18px;
+  --text-body-sm--line-height: 20px;
   --text-body-sm--font-family: var(--font-sans);
 
-  --text-body-md: 15px;
+  --text-body-md: 14px;
   --text-body-md--line-height: 22px;
   --text-body-md--font-family: var(--font-sans);
 
-  --text-body-lg: 18px;
-  --text-body-lg--line-height: 28px;
+  --text-body-lg: 16px;
+  --text-body-lg--line-height: 24px;
   --text-body-lg--font-family: var(--font-sans);
 
-  --text-coord: 14px;
+  --text-section: 13px;
+  --text-section--line-height: 20px;
+  --text-section--font-weight: 600;
+  --text-section--font-family: var(--font-sans);
+
+  --text-heading: 16px;
+  --text-heading--line-height: 24px;
+  --text-heading--font-weight: 600;
+  --text-heading--letter-spacing: -0.2px;
+  --text-heading--font-family: var(--font-sans);
+
+  --text-title: 20px;
+  --text-title--line-height: 28px;
+  --text-title--font-weight: 600;
+  --text-title--letter-spacing: -0.4px;
+  --text-title--font-family: var(--font-sans);
+
+  --text-coord: 13px;
   --text-coord--line-height: 20px;
   --text-coord--font-weight: 500;
-  --text-coord--letter-spacing: 0.5px;
   --text-coord--font-family: var(--font-mono);
 
   --text-code: 13px;
@@ -74,9 +89,8 @@
   --text-button--font-family: var(--font-sans);
 
   --text-tab: 12px;
-  --text-tab--line-height: 16px;
+  --text-tab--line-height: 18px;
   --text-tab--font-weight: 500;
-  --text-tab--letter-spacing: 0.3px;
   --text-tab--font-family: var(--font-sans);
 }
 
@@ -87,10 +101,11 @@ html {
 body {
   margin: 0;
   padding: 0;
-  background: var(--color-sky-canvas-soft-2);
+  background: var(--color-sky-canvas);
   color: var(--color-sky-ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
 button,
@@ -101,8 +116,10 @@ select {
 
 button:focus-visible,
 input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--color-sky-primary);
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-sky-primary-focus) 70%, transparent);
   outline-offset: 2px;
 }
 
@@ -117,7 +134,7 @@ select:focus-visible {
 }
 
 ::-webkit-scrollbar-track {
-  background: var(--color-sky-canvas);
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
@@ -126,6 +143,21 @@ select:focus-visible {
   border-radius: 9999px;
 }
 
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-sky-hairline-tertiary);
+}
+
 * {
   box-sizing: border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

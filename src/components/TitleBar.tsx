@@ -13,9 +13,9 @@ export function TitleBar({ settingsOpen = false, onSettings }: TitleBarProps) {
   return (
     <div
       data-tauri-drag-region
-      className="relative z-[200] h-9 flex shrink-0 items-center select-none border-b border-sky-hairline bg-sky-canvas-soft"
+      className="relative z-[200] flex h-9 shrink-0 select-none items-center border-b border-sky-hairline bg-sky-surface-1"
     >
-      <span data-tauri-drag-region className="text-sky-ink font-semibold text-body-sm px-4">
+      <span data-tauri-drag-region className="px-4 text-body-sm font-semibold text-sky-ink">
         SkyEye
       </span>
 
@@ -29,7 +29,7 @@ export function TitleBar({ settingsOpen = false, onSettings }: TitleBarProps) {
           onMouseDown={(event) => event.preventDefault()}
           className="h-9 w-10 rounded-none"
           aria-label="设置"
-          title="编辑 config/settings.json"
+          title="设置"
         >
           <Settings size={14} />
         </Button>
