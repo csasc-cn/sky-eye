@@ -3,11 +3,12 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40',
+  'inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-45',
   {
     variants: {
       variant: {
-        primary: 'bg-sky-primary text-sky-on-primary hover:bg-sky-primary-hover',
+        primary:
+          'bg-sky-primary text-sky-on-primary hover:bg-sky-primary-hover disabled:bg-sky-surface-3 disabled:text-sky-ink-tertiary disabled:opacity-100',
         secondary:
           'border border-sky-hairline bg-sky-surface-1 text-sky-ink hover:bg-sky-surface-2',
         ghost: 'text-sky-ink-subtle hover:bg-sky-surface-2 hover:text-sky-ink',

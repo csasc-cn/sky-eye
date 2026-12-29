@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TargetMeasurement } from '../lib/tauri'
 import { validateTrackletDesignation } from '../lib/mpcDesignation'
+import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogSurface } from './ui/dialog'
+import { Input } from './ui/form'
 
 interface Props {
   measurement: TargetMeasurement
@@ -163,7 +165,7 @@ export function SuspiciousTargetDialog({
           >
             临时编号 / trkSub
           </label>
-          <input
+          <Input
             ref={inputRef}
             id="suspicious-target-designation"
             value={designation}
@@ -178,7 +180,11 @@ export function SuspiciousTargetDialog({
             aria-invalid={Boolean(error)}
             aria-describedby={error ? 'suspicious-target-error' : undefined}
             placeholder="SKY001"
-            className={`h-8 w-full rounded-lg border bg-sky-surface-1 px-2.5 font-mono text-code text-sky-ink outline-none transition-colors placeholder:text-sky-ink-tertiary ${error ? 'border-sky-error focus:border-sky-error' : 'border-sky-hairline-strong focus:border-sky-primary'}`}
+            className={cn(
+              'font-mono text-code',
+              error &&
+                'border-sky-error hover:border-sky-error focus:border-sky-error focus:ring-sky-error/40',
+            )}
           />
           {error && (
             <div id="suspicious-target-error" className="mt-2 text-label leading-4 text-sky-error">

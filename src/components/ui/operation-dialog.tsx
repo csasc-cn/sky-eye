@@ -1,12 +1,14 @@
 import { LoaderCircle } from 'lucide-react'
 import { Dialog, DialogSurface } from './dialog'
+import { Progress } from './progress'
 
 interface OperationDialogProps {
   title: string
   message: string
+  progress?: number | null
 }
 
-export function OperationDialog({ title, message }: OperationDialogProps) {
+export function OperationDialog({ title, message, progress }: OperationDialogProps) {
   return (
     <Dialog
       className="z-[100]"
@@ -20,7 +22,7 @@ export function OperationDialog({ title, message }: OperationDialogProps) {
           <LoaderCircle
             size={18}
             aria-hidden="true"
-            className="shrink-0 animate-spin text-sky-primary"
+            className="shrink-0 animate-spin text-sky-ink-subtle"
           />
           <div className="min-w-0 flex-1">
             <h2 id="operation-dialog-title" className="text-body-sm font-semibold text-sky-ink">
@@ -32,9 +34,7 @@ export function OperationDialog({ title, message }: OperationDialogProps) {
             >
               {message}
             </p>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-sky-hairline">
-              <div className="h-full w-1/3 animate-pulse rounded-full bg-sky-primary" />
-            </div>
+            {progress != null && <Progress value={progress} className="mt-3" />}
           </div>
         </div>
       </DialogSurface>

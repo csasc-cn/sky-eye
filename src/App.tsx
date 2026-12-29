@@ -58,6 +58,21 @@ import { Toolbar } from './components/ui/surface'
 import { OperationDialog } from './components/ui/operation-dialog'
 import { MessageDialog } from './components/ui/message-dialog'
 import { IconButton, TooltipProvider } from './components/ui/tooltip'
+import type { BatchReductionProgress } from './types/phase2'
+
+const REDUCTION_PHASE_WEIGHT: Record<BatchReductionProgress['phase'], number> = {
+  detection: 0.1,
+  matching: 0.45,
+  photometry: 0.75,
+  solved: 1,
+  failed: 1,
+}
+
+function reductionFraction(progress: BatchReductionProgress): number | null {
+  if (progress.total <= 0) return null
+  const phase = REDUCTION_PHASE_WEIGHT[progress.phase] ?? 0
+  return Math.min(1, (progress.frame_index + phase) / progress.total)
+}
 
 function reportIdentity(designation: string): ObjectIdentity {
   return { kind: 'tracklet', value: designation }
@@ -123,9 +138,15 @@ function App() {
   const viewerRef = useRef<FITSViewerHandle>(null)
   const blinkGenRef = useRef(0)
   const measureInFlight = useRef(false)
-  const [loadingProgress, setLoadingProgress] = useState<string | null>(null)
+  const [loadingProgress, setLoadingProgress] = useState<{
+    message: string
+    value: number | null
+  } | null>(null)
   const [reductionMessage, setReductionMessage] = useState<string | null>(null)
-  const [reductionProgress, setReductionProgress] = useState<string | null>(null)
+  const [reductionProgress, setReductionProgress] = useState<{
+    message: string
+    value: number | null
+  } | null>(null)
   const [stretchMode, setStretchMode] = useState<'linear' | 'asinh'>('linear')
   const [inverted, setInverted] = useState(true)
   const [manualCalibration, setManualCalibration] = useState<ManualCalibrationState | null>(null)
@@ -412,7 +433,12 @@ function App() {
       pixelLoads.current.clear()
       setStretchLimits(null)
 
-      const result = await loadFrames(paths)
+      const result = await loadFrames(paths, (progress) =>
+        setLoadingProgress({
+          message: progress.message,
+          value: progress.total > 0 ? progress.current / progress.total : null,
+        }),
+      )
       const first = result.frames[0]
       if (!first) {
         setError('No frames loaded')
@@ -420,7 +446,7 @@ function App() {
         return
       }
 
-      setLoadingProgress('加载当前帧')
+      setLoadingProgress({ message: '正在加载预览帧…', value: 1 })
       setFrames(result.frames)
       for (const frame of result.frames) {
         for (const diagnostic of frame.diagnostics) {
@@ -861,7 +887,10 @@ function App() {
         setIsDetecting(false)
         setIsSolving(true)
         const batch = await startReduction(effectiveParams, (progress) => {
-          setReductionProgress(progress.message)
+          setReductionProgress({
+            message: progress.message,
+            value: reductionFraction(progress),
+          })
         })
         const pendingFrames = batch.frames.filter((frame) => frame.solution.status !== 'accepted')
         const missingHintFrames = pendingFrames.filter(
@@ -953,7 +982,7 @@ function App() {
     if (!manualCalibration) return
     setManualBusy(true)
     setError(null)
-    setReductionProgress('正在使用人工初值重新归算…')
+    setReductionProgress({ message: '正在使用人工初值重新归算…', value: null })
     setIsSolving(true)
     try {
       const seed = manualCalibration.seed
@@ -1000,7 +1029,10 @@ function App() {
       } else {
         let photometryMessage: string | null = null
         let photometryError: string | null = null
-        setReductionProgress('WCS 已通过，正在使用 REFCAT2 进行光度定标…')
+        setReductionProgress({
+          message: 'WCS 已通过，正在使用 REFCAT2 进行光度定标…',
+          value: null,
+        })
         try {
           const calibrated = await calibrateFramePhotometry(currentFrameIndex)
           setMeasurements((current) =>
@@ -1290,14 +1322,17 @@ function App() {
         )}
 
         {isLoading && (
-          <OperationDialog title="正在读取 FITS" message={loadingProgress ?? '正在读取图像信息…'} />
+          <OperationDialog
+            title="正在读取 FITS"
+            message={loadingProgress?.message ?? '正在读取图像信息…'}
+            progress={loadingProgress?.value ?? null}
+          />
         )}
         {!isLoading && (isDetecting || isSolving) && (
           <OperationDialog
             title="正在归算"
-            message={
-              reductionProgress ?? (isDetecting ? '正在提取星点…' : '正在匹配星表并拟合 WCS…')
-            }
+            message={reductionProgress?.message ?? '正在准备归算…'}
+            progress={reductionProgress?.value ?? null}
           />
         )}
         {knownSearchBusy && (

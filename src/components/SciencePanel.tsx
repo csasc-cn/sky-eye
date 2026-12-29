@@ -3,8 +3,10 @@ import { Trash2, X } from 'lucide-react'
 import { openUrl } from '@tauri-apps/plugin-opener'
 import type { TargetMeasurement } from '../lib/tauri'
 import { validateTrackletDesignation } from '../lib/mpcDesignation'
+import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogSurface } from './ui/dialog'
+import { Input } from './ui/form'
 import { Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 interface Props {
@@ -86,7 +88,7 @@ export function SciencePanel(p: Props) {
                         className="border-b border-sky-hairline last:border-b-0 hover:bg-sky-surface-2/60"
                       >
                         <td className="px-3 py-2.5 align-top">
-                          <input
+                          <Input
                             required
                             maxLength={7}
                             value={name}
@@ -109,11 +111,11 @@ export function SciencePanel(p: Props) {
                             }}
                             aria-invalid={Boolean(nameError)}
                             aria-label={`帧 ${measurement.frame_index + 1} 可疑目标名称`}
-                            className={`h-8 w-full rounded-lg border bg-sky-surface-1 px-2.5 font-mono text-caption-mono text-sky-ink outline-none ${
-                              nameError
-                                ? 'border-sky-error'
-                                : 'border-sky-hairline-strong focus:border-sky-primary'
-                            }`}
+                            className={cn(
+                              'font-mono text-caption-mono',
+                              nameError &&
+                                'border-sky-error hover:border-sky-error focus:border-sky-error focus:ring-sky-error/40',
+                            )}
                           />
                           {nameError && (
                             <div className="mt-1 text-label leading-4 text-sky-error">
