@@ -406,7 +406,7 @@ export function FITSViewer({
   return (
     <div
       ref={containerRef}
-      className="absolute inset-0 overflow-hidden bg-sky-canvas-viewer"
+      className="absolute inset-0 overflow-hidden bg-sky-viewer"
       onPointerDown={handlePointerDown}
       onPointerMove={handleCanvasPointerMove}
       onPointerUp={handlePointerUp}
@@ -502,14 +502,12 @@ export function FITSViewer({
         )}
       </div>
       {!hasImage && (
-        <div className="absolute inset-0 flex items-center justify-center text-sky-mute select-none">
-          <div className="text-center">
-            <p className="text-body-lg mb-2">打开 FITS 文件开始</p>
-          </div>
+        <div className="absolute inset-0 flex select-none items-center justify-center text-sky-ink-tertiary">
+          <p className="text-body-sm">打开 FITS 文件</p>
         </div>
       )}
       {hasImage && cursorMeasurement && (
-        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded bg-sky-canvas/85 px-2 py-1 text-caption-mono text-sky-body backdrop-blur-sm">
+        <div className="pointer-events-none absolute bottom-3 left-3 flex items-center gap-3 rounded-lg border border-sky-hairline bg-sky-surface-1/95 px-2.5 py-1.5 text-caption-mono text-sky-ink-muted">
           <span>X {cursorMeasurement.x.toFixed(1)}</span>
           <span>Y {cursorMeasurement.y.toFixed(1)}</span>
           <span>

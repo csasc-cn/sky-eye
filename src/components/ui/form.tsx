@@ -2,7 +2,7 @@ import * as React from 'react'
 import { cn } from '../../lib/utils'
 
 export const controlClassName =
-  'h-8 w-full rounded-sm border border-sky-hairline-strong bg-sky-control px-2 text-body-sm text-sky-ink outline-none transition-colors placeholder:text-sky-mute hover:border-sky-body focus:border-sky-primary disabled:cursor-not-allowed disabled:opacity-40'
+  'h-8 w-full rounded-lg border border-sky-hairline-strong bg-sky-surface-1 px-2.5 text-body-sm text-sky-ink outline-none transition-colors placeholder:text-sky-ink-tertiary hover:border-sky-hairline-tertiary focus:border-sky-primary disabled:cursor-not-allowed disabled:opacity-40'
 
 interface FieldProps {
   label: string
@@ -15,11 +15,11 @@ interface FieldProps {
 export function Field({ label, htmlFor, hint, className, children }: FieldProps) {
   return (
     <div className={cn('grid gap-1.5', className)}>
-      <label htmlFor={htmlFor} className="text-label text-sky-body">
+      <label htmlFor={htmlFor} className="text-label text-sky-ink-subtle">
         {label}
       </label>
       {children}
-      {hint && <p className="text-label text-sky-mute">{hint}</p>}
+      {hint && <p className="text-label leading-4 text-sky-ink-tertiary">{hint}</p>}
     </div>
   )
 }

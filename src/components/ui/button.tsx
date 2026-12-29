@@ -3,21 +3,21 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '../../lib/utils'
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-primary disabled:pointer-events-none disabled:opacity-40 select-none',
+  'inline-flex select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-lg font-medium transition-colors duration-150 disabled:pointer-events-none disabled:opacity-40',
   {
     variants: {
       variant: {
         primary: 'bg-sky-primary text-sky-on-primary hover:bg-sky-primary-hover',
         secondary:
-          'bg-sky-control text-sky-ink border border-sky-hairline-strong hover:bg-sky-control-hover',
-        ghost: 'text-sky-body hover:text-sky-ink hover:bg-sky-control-hover',
-        tool: 'text-sky-body hover:text-sky-ink hover:bg-sky-control-hover',
-        active: 'bg-sky-primary text-sky-on-primary',
+          'border border-sky-hairline bg-sky-surface-1 text-sky-ink hover:bg-sky-surface-2',
+        ghost: 'text-sky-ink-subtle hover:bg-sky-surface-2 hover:text-sky-ink',
+        tool: 'bg-sky-surface-2 text-sky-ink',
+        active: 'border border-sky-hairline-strong bg-sky-surface-3 text-sky-ink',
       },
       size: {
-        sm: 'h-7 px-2 text-button',
+        sm: 'h-7 px-2.5 text-button',
         md: 'h-8 px-3 text-button',
-        lg: 'h-10 px-4 text-button',
+        lg: 'h-9 px-3.5 text-button',
         icon: 'h-7 w-7',
       },
     },

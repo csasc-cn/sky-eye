@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { TargetMeasurement } from '../lib/tauri'
 import { validateTrackletDesignation } from '../lib/mpcDesignation'
 import { Button } from './ui/button'
+import { Dialog, DialogBody, DialogFooter, DialogHeader, DialogSurface } from './ui/dialog'
 
 interface Props {
   measurement: TargetMeasurement
@@ -64,7 +65,7 @@ function TargetCutout({
   }, [height, measurement, pixels, width])
 
   return (
-    <div className="relative aspect-square overflow-hidden rounded-md border border-sky-hairline-strong bg-black">
+    <div className="relative aspect-square overflow-hidden rounded-lg border border-sky-hairline-strong bg-sky-viewer">
       <canvas
         ref={canvasRef}
         width={64}
@@ -78,7 +79,7 @@ function TargetCutout({
           width: `${Math.min(50, Math.max(6, (measurement.aperture_radius_px / 32) * 100))}%`,
         }}
       />
-      <span className="absolute bottom-2 left-2 rounded bg-black/65 px-1.5 py-1 text-caption-mono text-sky-body">
+      <span className="absolute bottom-2 left-2 rounded bg-sky-overlay/70 px-1.5 py-1 text-caption-mono text-sky-ink-muted">
         64 × 64 px
       </span>
     </div>
@@ -88,7 +89,7 @@ function TargetCutout({
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 border-b border-sky-hairline py-1.5 last:border-0">
-      <span className="text-label uppercase tracking-[0.12em] text-sky-mute">{label}</span>
+      <span className="text-label text-sky-ink-subtle">{label}</span>
       <span className="text-caption-mono text-sky-ink">{value}</span>
     </div>
   )
@@ -116,31 +117,17 @@ export function SuspiciousTargetDialog({
   }
 
   return (
-    <div
-      className="fixed inset-x-0 bottom-0 top-9 z-[130] grid place-items-center bg-black/50 px-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="suspicious-target-title"
-    >
-      <section className="max-h-[calc(100vh-64px)] w-[min(720px,calc(100vw-32px))] overflow-y-auto rounded-lg border border-sky-hairline bg-sky-canvas-soft">
-        <header className="flex items-center border-b border-sky-hairline px-5 py-3.5">
-          <div>
-            <h2 id="suspicious-target-title" className="text-body-sm font-medium text-sky-ink">
-              可疑目标确认
-            </h2>
-            <p className="mt-0.5 text-label text-sky-mute">
-              第 {measurement.frame_index + 1} 帧 · 检查定位和测量质量，命名后直接加入队列
-            </p>
-          </div>
-        </header>
+    <Dialog className="z-[130]" aria-modal="true" aria-labelledby="suspicious-target-title">
+      <DialogSurface className="w-[min(720px,calc(100vw-32px))]">
+        <DialogHeader
+          title={<span id="suspicious-target-title">可疑目标确认</span>}
+          meta={`第 ${measurement.frame_index + 1} 帧`}
+        />
 
-        <div className="grid gap-4 p-5 md:grid-cols-[minmax(0,1.15fr)_minmax(240px,.85fr)]">
+        <DialogBody className="grid gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(240px,.9fr)]">
           <TargetCutout measurement={measurement} pixels={pixels} width={width} height={height} />
-          <div className="flex min-w-0 flex-col gap-3">
+          <div className="flex min-w-0 flex-col gap-4">
             <section className="flex min-w-0 flex-col">
-              <div className="mb-1 flex items-center border-b border-sky-hairline pb-2 text-label text-sky-body">
-                测量结果
-              </div>
               <Metric
                 label="X / Y"
                 value={`${measurement.x.toFixed(2)} / ${measurement.y.toFixed(2)}`}
@@ -167,14 +154,14 @@ export function SuspiciousTargetDialog({
               </div>
             )}
           </div>
-        </div>
+        </DialogBody>
 
-        <div className="border-t border-sky-hairline px-5 py-4">
+        <div className="shrink-0 border-t border-sky-hairline px-5 py-4">
           <label
             htmlFor="suspicious-target-designation"
-            className="mb-1.5 block text-label text-sky-body"
+            className="mb-1.5 block text-label text-sky-ink-subtle"
           >
-            观测者临时名称 / trkSub
+            临时编号 / trkSub
           </label>
           <input
             ref={inputRef}
@@ -189,21 +176,20 @@ export function SuspiciousTargetDialog({
               if (event.key === 'Escape' && !busy) onCancel()
             }}
             aria-invalid={Boolean(error)}
-            aria-describedby="suspicious-target-help"
-            placeholder="例如 SKY001"
-            className={`h-8 w-full rounded-sm border bg-sky-canvas px-2 text-code tracking-[0.08em] text-sky-ink outline-none transition-colors placeholder:tracking-normal placeholder:text-sky-mute ${error ? 'border-sky-error focus:border-sky-error' : 'border-sky-hairline-strong focus:border-sky-primary'}`}
+            aria-describedby={error ? 'suspicious-target-error' : undefined}
+            placeholder="SKY001"
+            className={`h-8 w-full rounded-lg border bg-sky-surface-1 px-2.5 font-mono text-code text-sky-ink outline-none transition-colors placeholder:text-sky-ink-tertiary ${error ? 'border-sky-error focus:border-sky-error' : 'border-sky-hairline-strong focus:border-sky-primary'}`}
           />
-          <div
-            id="suspicious-target-help"
-            className={`mt-2 min-h-4 text-label leading-4 ${error ? 'text-sky-error' : 'text-sky-mute'}`}
-          >
-            {error ??
-              '1–7 个 ASCII 字母或数字；不同目标使用不同名称，同一目标的多帧观测使用相同名称。'}
-          </div>
+          {error && (
+            <div id="suspicious-target-error" className="mt-2 text-label leading-4 text-sky-error">
+              {error}
+            </div>
+          )}
         </div>
-        <footer className="flex justify-end gap-2 border-t border-sky-hairline bg-sky-canvas-soft px-5 py-3">
+
+        <DialogFooter className="justify-end">
           <Button variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-            取消本次标记
+            取消
           </Button>
           <Button
             variant="primary"
@@ -211,10 +197,10 @@ export function SuspiciousTargetDialog({
             onClick={submit}
             disabled={busy || Boolean(validateTrackletDesignation(designation))}
           >
-            {busy ? '正在加入…' : '加入可疑目标队列'}
+            {busy ? '正在加入…' : '加入队列'}
           </Button>
-        </footer>
-      </section>
-    </div>
+        </DialogFooter>
+      </DialogSurface>
+    </Dialog>
   )
 }

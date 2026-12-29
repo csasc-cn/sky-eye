@@ -136,14 +136,11 @@ export function DisplaySidebar({
   return (
     <Panel
       className="w-60 shrink-0 border-l border-sky-hairline"
-      title={<span className="text-label tracking-wide">显示</span>}
+      title="显示"
       aria-label="显示与帧控制"
     >
       <section className="border-b border-sky-hairline px-3 py-3">
-        <label
-          htmlFor="display-stretch"
-          className="mb-1.5 block text-label uppercase tracking-[0.12em] text-sky-mute"
-        >
+        <label htmlFor="display-stretch" className="mb-1.5 block text-label text-sky-ink-subtle">
           图像拉伸
         </label>
         <Select
@@ -180,8 +177,8 @@ export function DisplaySidebar({
 
       <section className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-8 shrink-0 items-center justify-between border-b border-sky-hairline px-3">
-          <span className="text-label uppercase tracking-[0.12em] text-sky-mute">FITS 列表</span>
-          <span className="text-caption-mono text-sky-mute">{frames.length}</span>
+          <span className="text-label text-sky-ink-subtle">FITS 列表</span>
+          <span className="text-caption-mono text-sky-ink-tertiary">{frames.length}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {frames.map((frame, index) => (
@@ -192,11 +189,11 @@ export function DisplaySidebar({
               className={`w-full border-b border-sky-hairline px-3 py-2 text-left text-label transition-colors ${
                 index === currentFrameIndex
                   ? 'bg-sky-selection text-sky-ink'
-                  : 'text-sky-body hover:bg-sky-control-hover hover:text-sky-ink'
+                  : 'text-sky-ink-muted hover:bg-sky-surface-2 hover:text-sky-ink'
               }`}
             >
-              <div className="truncate font-normal text-sky-ink/90">{frame.label}</div>
-              <div className="mt-0.5 flex items-center justify-between text-caption-mono text-sky-mute">
+              <div className="truncate font-normal text-sky-ink">{frame.label}</div>
+              <div className="mt-0.5 flex items-center justify-between text-caption-mono text-sky-ink-tertiary">
                 <span>
                   {frame.width}×{frame.height}
                 </span>
@@ -210,8 +207,8 @@ export function DisplaySidebar({
       {frames.length >= 2 && (
         <section className="shrink-0 border-t border-sky-hairline px-3 py-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-label uppercase tracking-[0.12em] text-sky-mute">闪烁控制</span>
-            <span className="text-caption-mono text-sky-body">
+            <span className="text-label text-sky-ink-subtle">闪烁控制</span>
+            <span className="text-caption-mono text-sky-ink-muted">
               {currentFrameIndex + 1}/{frames.length}
             </span>
           </div>
@@ -280,11 +277,16 @@ export function DisplaySidebar({
               onChange={changeSpeed}
               className="h-1 w-full accent-sky-primary"
             />
-            <span className="w-12 text-right text-caption-mono text-sky-mute">{speedMs} ms</span>
+            <span className="w-12 text-right text-caption-mono text-sky-ink-subtle">
+              {speedMs} ms
+            </span>
           </div>
 
           <div className="mt-3">
-            <label htmlFor="blink-alignment" className="mb-1 block text-caption-mono text-sky-mute">
+            <label
+              htmlFor="blink-alignment"
+              className="mb-1 block text-caption-mono text-sky-ink-subtle"
+            >
               对齐方式
             </label>
             <Select
@@ -305,17 +307,17 @@ export function DisplaySidebar({
             </Select>
           </div>
 
-          <div className="mt-3 border-t border-sky-hairline pt-2 text-caption-mono text-sky-mute">
+          <div className="mt-3 border-t border-sky-hairline pt-2 text-caption-mono text-sky-ink-tertiary">
             <div className="flex items-center justify-between">
               <span>
-                <kbd className="text-sky-body">Space</kbd> 播放 / 暂停
+                <kbd className="font-sans text-sky-ink-subtle">Space</kbd> 播放 / 暂停
               </span>
               <span>
-                <kbd className="text-sky-body">← →</kbd> 切帧
+                <kbd className="font-sans text-sky-ink-subtle">← →</kbd> 切帧
               </span>
             </div>
             <div>
-              <kbd className="text-sky-body">↑ ↓</kbd> 加快 / 减慢
+              <kbd className="font-sans text-sky-ink-subtle">↑ ↓</kbd> 加快 / 减慢
             </div>
           </div>
         </section>

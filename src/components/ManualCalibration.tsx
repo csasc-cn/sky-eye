@@ -270,12 +270,12 @@ export function ManualCalibrationPanel({
   const update = (patch: Partial<ManualCalibrationSeed>) => onChange({ ...seed, ...patch })
   const visibleSourceCount = matchingCatalogSources(calibration).length
   return (
-    <section className="absolute bottom-12 left-1/2 z-50 w-[920px] max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-hidden rounded-md border border-sky-hairline bg-sky-canvas-soft/95">
-      <header className="flex items-center justify-between border-b border-sky-hairline bg-sky-canvas px-4 py-2.5">
+    <section className="absolute bottom-12 left-1/2 z-50 w-[920px] max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-hidden rounded-xl border border-sky-hairline-strong bg-sky-surface-1">
+      <header className="flex items-center justify-between border-b border-sky-hairline px-4 py-2.5">
         <div className="flex items-center gap-2">
           <ScanSearch size={15} className="text-sky-accent-yellow" />
-          <span className="text-body-sm font-medium text-sky-ink">Gaia 人工参考星匹配</span>
-          <span className="rounded-sm border border-sky-accent-yellow/40 bg-sky-accent-yellow/10 px-1.5 py-0.5 text-caption-mono text-sky-accent-yellow">
+          <span className="text-body-sm font-semibold text-sky-ink">Gaia 人工参考星匹配</span>
+          <span className="rounded border border-sky-accent-yellow/30 bg-sky-accent-yellow/10 px-1.5 py-0.5 text-caption-mono text-sky-accent-yellow">
             {approximateMatches} 重合 · {visibleSourceCount}/{calibration.sources.length} Gaia
           </span>
         </div>
@@ -343,6 +343,7 @@ export function ManualCalibrationPanel({
             variant={seed.parity_flipped ? 'primary' : 'ghost'}
             size="icon"
             onClick={() => update({ parity_flipped: !seed.parity_flipped })}
+            aria-label="水平镜像"
             title="水平镜像"
           >
             <FlipHorizontal2 size={15} />
@@ -351,6 +352,7 @@ export function ManualCalibrationPanel({
             variant="ghost"
             size="icon"
             onClick={() => update({ offset_x_px: 0, offset_y_px: 0, rotation_deg: 0 })}
+            aria-label="重置位置和旋转"
             title="重置位置和旋转"
           >
             <RotateCcw size={14} />
@@ -358,13 +360,14 @@ export function ManualCalibrationPanel({
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-sky-hairline/70 px-4 py-2">
-        <span className="text-label uppercase tracking-[0.14em] text-sky-mute">位置微调</span>
+        <span className="text-label text-sky-ink-subtle">位置微调</span>
         <div className="grid grid-cols-3 grid-rows-2 gap-1">
           <span />
           <Button
             variant="ghost"
             size="icon"
             onClick={() => update({ offset_y_px: seed.offset_y_px - nudgeStep })}
+            aria-label="向上微调"
             title="向上微调"
           >
             <ArrowUp size={13} />
@@ -374,6 +377,7 @@ export function ManualCalibrationPanel({
             variant="ghost"
             size="icon"
             onClick={() => update({ offset_x_px: seed.offset_x_px - nudgeStep })}
+            aria-label="向左微调"
             title="向左微调"
           >
             <ArrowLeft size={13} />
@@ -382,6 +386,7 @@ export function ManualCalibrationPanel({
             variant="ghost"
             size="icon"
             onClick={() => update({ offset_y_px: seed.offset_y_px + nudgeStep })}
+            aria-label="向下微调"
             title="向下微调"
           >
             <ArrowDown size={13} />
@@ -390,24 +395,29 @@ export function ManualCalibrationPanel({
             variant="ghost"
             size="icon"
             onClick={() => update({ offset_x_px: seed.offset_x_px + nudgeStep })}
+            aria-label="向右微调"
             title="向右微调"
           >
             <ArrowRight size={13} />
           </Button>
         </div>
-        <div className="ml-1 flex overflow-hidden rounded border border-sky-hairline">
+        <div className="ml-1 flex overflow-hidden rounded-lg border border-sky-hairline">
           {[1, 5, 20].map((step) => (
             <button
               key={step}
               type="button"
               onClick={() => setNudgeStep(step)}
-              className={`h-7 min-w-9 border-r border-sky-hairline px-2 text-caption-mono last:border-r-0 ${nudgeStep === step ? 'bg-sky-accent-yellow/15 text-sky-accent-yellow' : 'bg-sky-canvas-soft text-sky-body hover:text-sky-ink'}`}
+              className={`h-7 min-w-9 border-r border-sky-hairline px-2 font-mono text-caption-mono last:border-r-0 ${
+                nudgeStep === step
+                  ? 'bg-sky-accent-yellow/15 text-sky-accent-yellow'
+                  : 'bg-sky-surface-1 text-sky-ink-subtle hover:text-sky-ink'
+              }`}
             >
               {step}px
             </button>
           ))}
         </div>
-        <span className="text-caption-mono text-sky-body">
+        <span className="text-caption-mono text-sky-ink-muted">
           Δx {seed.offset_x_px.toFixed(1)} · Δy {seed.offset_y_px.toFixed(1)}
         </span>
         <div className="ml-auto flex items-center gap-1">
@@ -441,10 +451,7 @@ export function ManualCalibrationPanel({
           </Button>
         </div>
       </div>
-      <footer className="flex items-center justify-between border-t border-sky-hairline bg-sky-canvas-soft px-4 py-2.5">
-        <p className="text-label text-sky-body">
-          黄圈大小表示 Gaia G 星等的相对亮度，并非恒星真实半径；拖动或微调黄圈覆盖绿色星点。
-        </p>
+      <footer className="flex items-center justify-end border-t border-sky-hairline px-4 py-2.5">
         <Button
           variant="primary"
           size="sm"
