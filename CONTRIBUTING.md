@@ -11,12 +11,12 @@
 
 ## 环境准备
 
-| 依赖           | 版本          | 说明                                                                                                       |
-| -------------- | ------------- | ---------------------------------------------------------------------------------------------------------- |
-| Node.js        | 22.x          | 前端构建与工具链                                                                                           |
-| pnpm           | 11.1.3        | 由 `package.json` 的 `packageManager` 字段锁定                                                             |
-| Rust           | stable 工具链 | 含 `clippy`、`rustfmt` 组件；与 CI 的 `dtolnay/rust-toolchain@stable` 一致                                 |
-| Tauri 系统依赖 | 平台相关      | Linux 见 [Tauri 官方文档](https://v2.tauri.app/start/prerequisites/)（CI 安装 `libwebkit2gtk-4.1-dev` 等） |
+| 依赖           | 版本     | 说明                                                                                                       |
+| -------------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| Node.js        | 22.x     | 前端构建与工具链                                                                                           |
+| pnpm           | 11.1.3   | 由 `package.json` 的 `packageManager` 字段锁定                                                             |
+| Rust           | 1.98.1   | 由根目录 `rust-toolchain.toml` 固定，含 `clippy`、`rustfmt` 组件                                           |
+| Tauri 系统依赖 | 平台相关 | Linux 见 [Tauri 官方文档](https://v2.tauri.app/start/prerequisites/)（CI 安装 `libwebkit2gtk-4.1-dev` 等） |
 
 首次拉取后：
 
@@ -33,7 +33,7 @@ pnpm tauri dev    # 完整桌面应用开发模式
 
 ## 质量门槛
 
-合并前必须通过以下全部检查（CI 也会逐项验证，job 名为 `Frontend quality` 和 `Rust quality`）。**最简方式：一条命令跑完全部检查。**
+合并前必须通过以下全部检查（CI 也会逐项验证，job 名为 `Frontend quality`、`Rust quality` 和 `Desktop build smoke`；CI 另执行官方 ADES 工具校验）。**最简方式：一条命令跑完全部检查。**
 
 ```bash
 pnpm check
@@ -41,17 +41,18 @@ pnpm check
 
 它依次执行：
 
-| 命令                  | 内容                                                                                      |
-| --------------------- | ----------------------------------------------------------------------------------------- |
-| `pnpm format:check`   | Prettier 格式检查                                                                         |
-| `pnpm lint`           | ESLint（`--max-warnings 0`，零容忍）                                                      |
-| `pnpm version:check`  | 三处版本号一致性（`package.json` / `src-tauri/tauri.conf.json` / `src-tauri/Cargo.toml`） |
-| `pnpm build`          | TypeScript 类型检查 + Vite 生产构建                                                       |
-| `pnpm rust:fmt:check` | `cargo fmt --check`                                                                       |
-| `pnpm rust:clippy`    | `cargo clippy --all-targets -- -D warnings`（零告警）                                     |
-| `pnpm rust:test`      | `cargo test --all-targets`                                                                |
+| 命令                  | 内容                                                                                 |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| `pnpm format:check`   | Prettier 格式检查                                                                    |
+| `pnpm lint`           | ESLint（`--max-warnings 0`，零容忍）                                                 |
+| `pnpm test`           | 前端单元测试                                                                         |
+| `pnpm version:check`  | 四处版本号一致性（`package.json` / `tauri.conf.json` / `Cargo.toml` / `Cargo.lock`） |
+| `pnpm build`          | TypeScript 类型检查 + Vite 生产构建                                                  |
+| `pnpm rust:fmt:check` | `cargo fmt --check`                                                                  |
+| `pnpm rust:clippy`    | `cargo clippy --all-targets -- -D warnings`（零告警）                                |
+| `pnpm rust:test`      | `cargo test --all-targets`                                                           |
 
-> Rust 侧语法改动（新增 `as_chunks` 等较新的标准库 API）前，确认你的工具链与 CI 的 stable 一致，避免本地通过、CI 失败。
+> `pnpm version:check` 同时校验 `src-tauri/Cargo.lock` 中根包的版本。Rust 侧语法改动前请确认本地工具链与 `rust-toolchain.toml` 一致，避免本地通过、CI 失败。
 
 ## 提交规范
 
@@ -87,5 +88,6 @@ perf: 优化 Blink 热路径渲染
 
 ## 发布流程（维护者）
 
-- 版本号三处同步（`pnpm version:check` 校验），提交 `chore: release vX.Y.Z`。
-- 推送形如 `vX.Y.Z` 的 tag，触发 `.github/workflows/release.yml` 自动构建并发布（需要 `TAURI_SIGNING_PRIVATE_KEY` secret）。
+- 同步四处版本号（`pnpm version:check` 校验），提交 `chore: release vX.Y.Z` 并合入 `main`。
+- 可选预检：在 GitHub Actions 手动运行 `Release` workflow，只构建四个平台，不上传或发布。
+- 在 `main` 可达的提交上推送形如 `vX.Y.Z` 的 tag。`.github/workflows/release.yml` 会复用主 CI、确认 tag 来自 `main`、构建草稿，并在校验全部安装包及 `latest.json` 后才公开 Release（需要 `TAURI_SIGNING_PRIVATE_KEY` secret）。

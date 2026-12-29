@@ -31,7 +31,7 @@
 
 ## 测试
 
-- [ ] `pnpm check` 全绿（format / lint / version:check / build / rust fmt / clippy / cargo test）
+- [ ] `pnpm check` 全绿（format / lint / test / version:check / build / rust fmt / clippy / cargo test）
 - [ ] 新增/更新的单元测试已列出（名称与覆盖场景）
 - [ ] 如涉及真实数据验证（如 MPCORB 全量导入），说明数据来源、规模与验证步骤
 

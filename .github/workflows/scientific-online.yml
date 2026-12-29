@@ -10,29 +10,43 @@ permissions:
 
 jobs:
   services:
-    name: Gaia, REFCAT2 and JPL smoke tests
+    name: Gaia, REFCAT2, MPCORB and JPL smoke tests
     runs-on: ubuntu-22.04
-    continue-on-error: true
+    timeout-minutes: 5
     steps:
       - name: Gaia DR3 TAP query
         run: |
-          curl --fail-with-body --retry 2 --max-time 30 \
+          curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --max-time 30 \
             --data-urlencode 'REQUEST=doQuery' \
             --data-urlencode 'LANG=ADQL' \
             --data-urlencode 'FORMAT=json' \
             --data-urlencode 'QUERY=SELECT TOP 1 source_id,RA_ICRS,DE_ICRS FROM "I/355/gaiadr3"' \
+            --output "$RUNNER_TEMP/gaia.json" \
             https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync
+          jq -e '.data | type == "array" and length == 1 and (.[0] | type == "array" and length == 3)' \
+            "$RUNNER_TEMP/gaia.json" >/dev/null
       - name: ATLAS REFCAT2 TAP query
         run: |
-          curl --fail-with-body --retry 2 --max-time 30 \
+          curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --max-time 30 \
             --data-urlencode 'REQUEST=doQuery' \
             --data-urlencode 'LANG=ADQL' \
             --data-urlencode 'FORMAT=json' \
             --data-urlencode 'QUERY=SELECT TOP 1 RA_ICRS,DE_ICRS FROM "J/ApJ/867/105/refcat2"' \
+            --output "$RUNNER_TEMP/refcat2.json" \
             https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync
+          jq -e '.data | type == "array" and length == 1 and (.[0] | type == "array" and length == 2)' \
+            "$RUNNER_TEMP/refcat2.json" >/dev/null
+      - name: MPCORB catalog availability
+        run: |
+          curl --fail-with-body --silent --show-error --head --retry 2 --retry-all-errors --max-time 30 \
+            --header 'Accept-Encoding: identity' \
+            --output "$RUNNER_TEMP/mpcorb.headers" \
+            https://www.minorplanetcenter.net/iau/MPCORB/MPCORB.DAT.gz
+          grep -Eiq '^content-length: [0-9]{7,}' "$RUNNER_TEMP/mpcorb.headers"
+          grep -Eiq '^content-type: application/(x-gzip|gzip|octet-stream)' "$RUNNER_TEMP/mpcorb.headers"
       - name: JPL Small-Body Identification query
         run: |
-          curl --fail-with-body --retry 2 --max-time 10 --get \
+          curl --fail-with-body --silent --show-error --retry 2 --retry-all-errors --max-time 30 --get \
             --data-urlencode 'lat=19.826' \
             --data-urlencode 'lon=-155.474' \
             --data-urlencode 'alt=4.2' \
@@ -42,4 +56,11 @@ jobs:
             --data-urlencode 'fov-ra-hwidth=0.1' \
             --data-urlencode 'fov-dec-hwidth=0.1' \
             --data-urlencode 'two-pass=true' \
+            --data-urlencode 'suppress-first-pass=true' \
+            --data-urlencode 'req-elem=false' \
+            --data-urlencode 'mag-required=false' \
+            --output "$RUNNER_TEMP/jpl.json" \
             https://ssd-api.jpl.nasa.gov/sb_ident.api
+          jq -e '.signature.version == "1.1" and (.message == null or .message == "") and
+            (.fields_second | type == "array") and (.data_second_pass | type == "array")' \
+            "$RUNNER_TEMP/jpl.json" >/dev/null
