@@ -452,6 +452,45 @@ export interface AppConfig {
     jpl_mode: 'auto' | 'offline'
     jpl_timeout_seconds: number
   }
+  gaia_catalog: {
+    mode: 'auto' | 'offline' | 'online'
+    online_provider:
+      | 'vizier_france'
+      | 'vizier_japan'
+      | 'vizier_india'
+      | 'vizier_russia'
+      | 'vizier_china'
+      | 'vizier_usa'
+      | 'vizier_south_africa'
+      | 'esa'
+  }
+}
+
+export interface GaiaLocalCatalog {
+  id: string
+  name: string
+  imported_unix: number
+  source_count: number
+  skipped_count: number
+  sha256: string
+  ra_min_deg: number
+  ra_max_deg: number
+  dec_min_deg: number
+  dec_max_deg: number
+}
+
+export interface GaiaOfflineDownloadRequest {
+  ra_deg: number
+  dec_deg: number
+  radius_deg: number
+  max_rows?: number
+}
+
+export interface GaiaDownloadProgress {
+  stage: 'submitting' | 'queued' | 'running' | 'downloading' | 'importing'
+  message: string
+  downloaded_bytes: number | null
+  total_bytes: number | null
 }
 export async function getAppConfig(): Promise<AppConfig> {
   return invoke('get_app_config')
@@ -460,6 +499,32 @@ export async function saveAppConfig(
   config: AppConfig,
 ): Promise<{ scientific_cache_invalidated: boolean }> {
   return invoke('save_app_config', { config })
+}
+
+export async function listGaiaLocalCatalogs(): Promise<GaiaLocalCatalog[]> {
+  return invoke('list_gaia_local_catalogs')
+}
+
+export async function importGaiaLocalCatalog(path: string): Promise<GaiaLocalCatalog> {
+  return invoke('import_gaia_local_catalog', { path })
+}
+
+export async function removeGaiaLocalCatalog(id: string): Promise<void> {
+  return invoke('remove_gaia_local_catalog', { id })
+}
+
+export async function downloadGaiaOffline(
+  requestId: string,
+  request: GaiaOfflineDownloadRequest,
+  onProgress: (progress: GaiaDownloadProgress) => void,
+): Promise<GaiaLocalCatalog> {
+  const channel = new Channel<GaiaDownloadProgress>()
+  channel.onmessage = onProgress
+  return invoke('download_gaia_offline', { requestId, request, onProgress: channel })
+}
+
+export async function cancelGaiaDownload(requestId: string): Promise<boolean> {
+  return invoke('cancel_gaia_download', { requestId })
 }
 
 export async function loadAppConfigFile(path: string): Promise<AppConfig> {

@@ -115,8 +115,25 @@
     background: var(--color-sky-canvas);
     color: var(--color-sky-ink);
     font-family: var(--font-sans);
+    cursor: default;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  body,
+  body * {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  body input,
+  body textarea,
+  body [contenteditable='true'],
+  body pre,
+  body code {
+    cursor: text;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   button,

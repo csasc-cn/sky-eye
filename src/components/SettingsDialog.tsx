@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { getVersion } from '@tauri-apps/api/app'
 import { open, save as saveDialog } from '@tauri-apps/plugin-dialog'
+import { openUrl } from '@tauri-apps/plugin-opener'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { check } from '@tauri-apps/plugin-updater'
-import { RefreshCw, Upload, X } from 'lucide-react'
+import { Copy, Download, ExternalLink, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import {
+  cancelGaiaDownload,
+  downloadGaiaOffline,
+  importGaiaLocalCatalog,
+  listGaiaLocalCatalogs,
   loadAppConfigFile,
+  removeGaiaLocalCatalog,
   saveAppConfigFile,
   getStorageLayout,
   type AppConfig,
+  type GaiaDownloadProgress,
+  type GaiaLocalCatalog,
   type MpcorbManifest,
 } from '../lib/tauri'
 import { Button } from './ui/button'
@@ -67,9 +75,49 @@ const reportFormatOptions = [
 ]
 
 const jplModeOptions = [
-  { value: 'auto', label: '自动（失败回退本地）' },
-  { value: 'offline', label: '离线（仅 MPCORB）' },
+  { value: 'auto', label: '自动' },
+  { value: 'offline', label: '离线' },
 ]
+
+const gaiaModeOptions = [
+  { value: 'auto', label: '自动' },
+  { value: 'offline', label: '离线' },
+  { value: 'online', label: '在线' },
+]
+
+const gaiaProviderOptions = [
+  { value: 'vizier_france', label: '法国 VizieR' },
+  { value: 'vizier_japan', label: '日本 VizieR' },
+  { value: 'vizier_india', label: '印度 VizieR' },
+  { value: 'vizier_russia', label: '俄罗斯 VizieR' },
+  { value: 'vizier_china', label: '中国 VizieR' },
+  { value: 'vizier_usa', label: '美国 VizieR' },
+  { value: 'vizier_south_africa', label: '南非 VizieR' },
+  { value: 'esa', label: 'ESA Gaia Archive' },
+]
+
+const GAIA_ARCHIVE_URL = 'https://gea.esac.esa.int/archive/'
+
+function gaiaOfflineQuery(ra: number, dec: number, radius: number, maxRows: number) {
+  return `SELECT TOP ${maxRows}
+  source_id, ra, dec, ra_error, dec_error,
+  pmra, pmdec, pmra_error, pmdec_error,
+  ra_dec_corr, parallax, parallax_error,
+  ruwe, duplicated_source, astrometric_params_solved,
+  phot_g_mean_mag
+FROM gaiadr3.gaia_source
+WHERE phot_g_mean_mag IS NOT NULL
+  AND 1=CONTAINS(
+    POINT('ICRS', ra, dec),
+    CIRCLE('ICRS', ${ra.toFixed(6)}, ${dec.toFixed(6)}, ${radius.toFixed(4)})
+  )
+ORDER BY phot_g_mean_mag ASC`
+}
+
+function formatDownloadBytes(bytes: number) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KiB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
+}
 
 const referenceBandOptions: Array<{
   value: AppConfig['photometry']['reference_band']
@@ -161,6 +209,18 @@ export function SettingsDialog({
   const [updateMessage, setUpdateMessage] = useState('')
   const [updateProgress, setUpdateProgress] = useState<number | null>(null)
   const [mpcorbError, setMpcorbError] = useState<string | null>(null)
+  const [gaiaCatalogs, setGaiaCatalogs] = useState<GaiaLocalCatalog[]>([])
+  const [gaiaCatalogError, setGaiaCatalogError] = useState<string | null>(null)
+  const [gaiaCatalogBusy, setGaiaCatalogBusy] = useState(false)
+  const [gaiaCopyMessage, setGaiaCopyMessage] = useState('')
+  const [downloadRa, setDownloadRa] = useState(0)
+  const [downloadDec, setDownloadDec] = useState(0)
+  const [downloadRadius, setDownloadRadius] = useState(0.5)
+  const [downloadMaxRows, setDownloadMaxRows] = useState(20_000)
+  const [downloadBusy, setDownloadBusy] = useState(false)
+  const [downloadId, setDownloadId] = useState<string | null>(null)
+  const [downloadProgress, setDownloadProgress] = useState<GaiaDownloadProgress | null>(null)
+  const downloadCancelRequested = useRef(false)
   const checkedUpdate = useRef(false)
   const openConfigFile = async () => {
     try {
@@ -168,14 +228,14 @@ export function SettingsDialog({
       const selected = await open({
         multiple: false,
         defaultPath: layout.presets_dir,
-        filters: [{ name: 'Sky Eye 设置', extensions: ['json'] }],
+        filters: [{ name: 'Sky Eye 配置', extensions: ['json'] }],
       })
       if (!selected || Array.isArray(selected)) return
       const next = await loadAppConfigFile(selected)
       setDraft(next)
       setError(null)
     } catch (reason) {
-      setError(`无法打开设置文件：${String(reason)}`)
+      setError(`无法导入配置：${String(reason)}`)
     }
   }
 
@@ -186,13 +246,13 @@ export function SettingsDialog({
       const layout = await getStorageLayout()
       const destination = await saveDialog({
         defaultPath: `${layout.presets_dir}/${value.station.mpc_code || 'SkyEye'}.json`,
-        filters: [{ name: 'Sky Eye 设置', extensions: ['json'] }],
+        filters: [{ name: 'Sky Eye 配置', extensions: ['json'] }],
       })
       if (!destination) return
       await saveAppConfigFile(destination, value)
       setError(null)
     } catch (reason) {
-      setError(`无法保存设置文件：${String(reason)}`)
+      setError(`无法导出配置：${String(reason)}`)
     }
   }
 
@@ -266,10 +326,122 @@ export function SettingsDialog({
     }
   }, [onImportMpcorb])
 
+  const refreshGaiaCatalogs = useCallback(async () => {
+    try {
+      setGaiaCatalogs(await listGaiaLocalCatalogs())
+      setGaiaCatalogError(null)
+    } catch (reason) {
+      setGaiaCatalogError(`无法读取离线星表：${String(reason)}`)
+    }
+  }, [])
+
+  const importGaiaCatalog = useCallback(async () => {
+    setGaiaCatalogError(null)
+    setGaiaCatalogBusy(true)
+    try {
+      const selected = await open({
+        title: '选择 Gaia DR3 离线星表',
+        multiple: false,
+        filters: [
+          {
+            name: 'Gaia 星表（CSV / TSV / VOTable / JSON / gzip）',
+            extensions: ['csv', 'tsv', 'txt', 'vot', 'xml', 'json', 'gz'],
+          },
+        ],
+      })
+      if (typeof selected !== 'string') return
+      await importGaiaLocalCatalog(selected)
+      await refreshGaiaCatalogs()
+    } catch (reason) {
+      setGaiaCatalogError(`导入失败：${String(reason)}`)
+    } finally {
+      setGaiaCatalogBusy(false)
+    }
+  }, [refreshGaiaCatalogs])
+
+  const deleteGaiaCatalog = useCallback(
+    async (id: string) => {
+      setGaiaCatalogError(null)
+      setGaiaCatalogBusy(true)
+      try {
+        await removeGaiaLocalCatalog(id)
+        await refreshGaiaCatalogs()
+      } catch (reason) {
+        setGaiaCatalogError(`删除失败：${String(reason)}`)
+      } finally {
+        setGaiaCatalogBusy(false)
+      }
+    },
+    [refreshGaiaCatalogs],
+  )
+
+  const copyGaiaDownloadQuery = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(
+        gaiaOfflineQuery(downloadRa, downloadDec, downloadRadius, downloadMaxRows),
+      )
+      setGaiaCopyMessage('已复制，可在 Gaia Archive 的 Query 页面粘贴运行。')
+      setGaiaCatalogError(null)
+    } catch (reason) {
+      setGaiaCopyMessage('')
+      setGaiaCatalogError(`复制失败：${String(reason)}`)
+    }
+  }, [downloadDec, downloadMaxRows, downloadRa, downloadRadius])
+
+  const startGaiaDownload = useCallback(async () => {
+    const id = `gaia-download-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    downloadCancelRequested.current = false
+    setDownloadId(id)
+    setDownloadBusy(true)
+    setDownloadProgress(null)
+    setGaiaCatalogError(null)
+    setGaiaCopyMessage('')
+    try {
+      await downloadGaiaOffline(
+        id,
+        {
+          ra_deg: downloadRa,
+          dec_deg: downloadDec,
+          radius_deg: downloadRadius,
+          max_rows: downloadMaxRows,
+        },
+        setDownloadProgress,
+      )
+      await refreshGaiaCatalogs()
+      setGaiaCopyMessage('Gaia 数据已下载并保存为本地星表。')
+    } catch (reason) {
+      if (downloadCancelRequested.current) {
+        setGaiaCopyMessage('下载已取消，未保存不完整的数据。')
+      } else {
+        setGaiaCatalogError(`ESA 下载失败：${String(reason)}`)
+      }
+    } finally {
+      setDownloadBusy(false)
+      setDownloadId(null)
+      setDownloadProgress(null)
+      downloadCancelRequested.current = false
+    }
+  }, [downloadDec, downloadMaxRows, downloadRa, downloadRadius, refreshGaiaCatalogs])
+
+  const cancelActiveGaiaDownload = useCallback(async () => {
+    if (!downloadId) return
+    downloadCancelRequested.current = true
+    setDownloadProgress((current) => (current ? { ...current, message: '正在取消下载…' } : current))
+    try {
+      await cancelGaiaDownload(downloadId)
+    } catch (reason) {
+      setGaiaCatalogError(`取消失败：${String(reason)}`)
+    }
+  }, [downloadId])
+
   useEffect(() => {
     if (!config) return
     setDraft(structuredClone(config))
   }, [config])
+
+  useEffect(() => {
+    void refreshGaiaCatalogs()
+  }, [refreshGaiaCatalogs])
 
   useEffect(() => {
     void getVersion()
@@ -1193,6 +1365,237 @@ export function SettingsDialog({
             {tab === 'data' && (
               <div className="space-y-6">
                 <section>
+                  <h3 className="mb-3 text-section text-sky-ink">Gaia 参考星表</h3>
+                  <div className="grid grid-cols-3 gap-3">
+                    <Field label="查询方式">
+                      <Select
+                        value={draft.gaia_catalog.mode}
+                        options={gaiaModeOptions}
+                        onValueChange={(value) =>
+                          setDraft({
+                            ...draft,
+                            gaia_catalog: {
+                              ...draft.gaia_catalog,
+                              mode: value as AppConfig['gaia_catalog']['mode'],
+                            },
+                          })
+                        }
+                        title={
+                          draft.gaia_catalog.mode === 'auto'
+                            ? '自动选择可用镜像'
+                            : draft.gaia_catalog.mode === 'offline'
+                              ? '仅使用本地数据'
+                              : '使用指定来源'
+                        }
+                      />
+                    </Field>
+                    {draft.gaia_catalog.mode === 'online' && (
+                      <Field label="在线来源">
+                        <Select
+                          value={draft.gaia_catalog.online_provider}
+                          options={gaiaProviderOptions}
+                          onValueChange={(value) =>
+                            setDraft({
+                              ...draft,
+                              gaia_catalog: {
+                                ...draft.gaia_catalog,
+                                online_provider:
+                                  value as AppConfig['gaia_catalog']['online_provider'],
+                              },
+                            })
+                          }
+                        />
+                      </Field>
+                    )}
+                  </div>
+
+                  <div className="mt-4 rounded-lg border border-sky-hairline p-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="text-body-sm text-sky-ink">离线 Gaia 数据</div>
+                      <Button
+                        size="sm"
+                        onClick={() => void importGaiaCatalog()}
+                        disabled={gaiaCatalogBusy}
+                        title="支持 CSV、TSV、VOTable、JSON、gzip"
+                      >
+                        <Upload size={13} />
+                        {gaiaCatalogBusy ? '处理中…' : '导入'}
+                      </Button>
+                    </div>
+                    {gaiaCatalogs.length > 0 && (
+                      <div className="mt-3 space-y-1.5 border-t border-sky-hairline pt-3">
+                        {gaiaCatalogs.map((catalog) => (
+                          <div key={catalog.id} className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="truncate text-body-sm text-sky-ink">
+                                {catalog.name}
+                              </div>
+                              <div className="text-label text-sky-ink-tertiary">
+                                {catalog.source_count.toLocaleString()} 颗参考星 · Dec{' '}
+                                {catalog.dec_min_deg.toFixed(2)}° 至{' '}
+                                {catalog.dec_max_deg.toFixed(2)}° · 导入于{' '}
+                                {new Date(catalog.imported_unix * 1000).toLocaleString()}
+                                {catalog.skipped_count > 0
+                                  ? ` · 跳过 ${catalog.skipped_count} 行`
+                                  : ''}
+                              </div>
+                            </div>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => void deleteGaiaCatalog(catalog.id)}
+                              disabled={gaiaCatalogBusy}
+                              aria-label={`删除 ${catalog.name}`}
+                            >
+                              <Trash2 size={13} />
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {gaiaCatalogError && (
+                      <p className="mt-2 text-label leading-4 text-sky-error">{gaiaCatalogError}</p>
+                    )}
+                  </div>
+
+                  {draft.gaia_catalog.mode === 'offline' && (
+                    <div className="mt-4 rounded-lg border border-sky-hairline bg-sky-surface-1 p-3">
+                      <div className="text-body-sm text-sky-ink">下载 Gaia 区域数据</div>
+                      <div className="mt-3 grid grid-cols-4 gap-3">
+                        <Field label="中心 RA · deg">
+                          <Input
+                            type="number"
+                            step="0.0001"
+                            value={downloadRa}
+                            disabled={downloadBusy}
+                            onChange={(event) =>
+                              setDownloadRa(
+                                Math.min(
+                                  359.999999,
+                                  Math.max(0, optionalNumber(event.target.value) ?? 0),
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field label="中心 Dec · deg">
+                          <Input
+                            type="number"
+                            step="0.0001"
+                            value={downloadDec}
+                            disabled={downloadBusy}
+                            onChange={(event) =>
+                              setDownloadDec(
+                                Math.min(
+                                  90,
+                                  Math.max(-90, optionalNumber(event.target.value) ?? 0),
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field label="搜索半径 · deg">
+                          <Input
+                            type="number"
+                            min="0.01"
+                            max="2"
+                            step="0.05"
+                            value={downloadRadius}
+                            disabled={downloadBusy}
+                            onChange={(event) =>
+                              setDownloadRadius(
+                                Math.min(
+                                  2,
+                                  Math.max(0.01, optionalNumber(event.target.value) ?? 0.5),
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                        <Field label="最多行数">
+                          <Input
+                            type="number"
+                            min="100"
+                            max="50000"
+                            step="1000"
+                            value={downloadMaxRows}
+                            disabled={downloadBusy}
+                            onChange={(event) =>
+                              setDownloadMaxRows(
+                                Math.min(
+                                  50_000,
+                                  Math.max(100, optionalNumber(event.target.value) ?? 20_000),
+                                ),
+                              )
+                            }
+                          />
+                        </Field>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-3">
+                        <Button
+                          size="sm"
+                          onClick={() => void startGaiaDownload()}
+                          disabled={downloadBusy || gaiaCatalogBusy}
+                        >
+                          {downloadBusy ? (
+                            <RefreshCw size={13} className="animate-spin" />
+                          ) : (
+                            <Download size={13} />
+                          )}
+                          {downloadBusy ? '下载中…' : '从 ESA 下载'}
+                        </Button>
+                        {downloadBusy && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => void cancelActiveGaiaDownload()}
+                          >
+                            取消下载
+                          </Button>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void copyGaiaDownloadQuery()}
+                          disabled={downloadBusy}
+                        >
+                          <Copy size={13} />
+                          复制查询
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void openUrl(GAIA_ARCHIVE_URL)}
+                          disabled={downloadBusy}
+                        >
+                          <ExternalLink size={13} />
+                          打开网页
+                        </Button>
+                        {gaiaCopyMessage && (
+                          <span className="text-label text-sky-ink-tertiary">
+                            {gaiaCopyMessage}
+                          </span>
+                        )}
+                      </div>
+                      {downloadBusy && downloadProgress && (
+                        <div className="mt-3 rounded-md border border-sky-hairline bg-sky-surface-2 px-3 py-2">
+                          <div className="text-label text-sky-ink-muted">
+                            {downloadProgress.message}
+                          </div>
+                          {downloadProgress.downloaded_bytes != null && (
+                            <div className="mt-1 text-label text-sky-ink-tertiary">
+                              {formatDownloadBytes(downloadProgress.downloaded_bytes)}
+                              {downloadProgress.total_bytes
+                                ? ` / ${formatDownloadBytes(downloadProgress.total_bytes)}`
+                                : ''}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </section>
+                <section className="border-t border-sky-hairline pt-5">
                   <h3 className="mb-3 text-section text-sky-ink">MPCORB</h3>
                   <div className="mb-4 flex items-start justify-between gap-5">
                     <div className="min-w-0">
@@ -1226,7 +1629,7 @@ export function SettingsDialog({
                         disabled={mpcorbBusy}
                       >
                         <Upload size={13} />
-                        从本地导入
+                        导入
                       </Button>
                       <Button
                         size="sm"
@@ -1234,7 +1637,7 @@ export function SettingsDialog({
                         disabled={mpcorbBusy}
                       >
                         <RefreshCw size={13} className={mpcorbBusy ? 'animate-spin' : ''} />
-                        {mpcorbBusy ? '正在处理…' : mpcorb ? '立即更新' : '下载数据库'}
+                        {mpcorbBusy ? '处理中…' : mpcorb ? '更新' : '下载'}
                       </Button>
                     </div>
                   </div>
@@ -1362,7 +1765,7 @@ export function SettingsDialog({
                         size={13}
                         className={updateStatus === 'checking' ? 'animate-spin' : ''}
                       />
-                      重新检查
+                      检查更新
                     </Button>
                   </div>
                   <div className="flex items-start gap-3">
@@ -1370,7 +1773,7 @@ export function SettingsDialog({
                       <div
                         className={`text-body-sm ${updateStatus === 'error' ? 'text-sky-error' : 'text-sky-ink-muted'}`}
                       >
-                        {updateMessage || '尚未检查'}
+                        {updateMessage || '未检查'}
                       </div>
                       {availableUpdate?.body && (
                         <div className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap text-label leading-5 text-sky-ink-subtle">
@@ -1400,30 +1803,20 @@ export function SettingsDialog({
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" onClick={openConfigFile} disabled={saving}>
-                  打开 JSON
+                  导入配置
                 </Button>
                 <Button variant="ghost" size="sm" onClick={saveConfigFile} disabled={saving}>
-                  另存为 JSON
+                  导出配置
                 </Button>
               </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => config && setDraft(structuredClone(config))}
-                  disabled={!dirty || saving}
-                >
-                  恢复已保存内容
-                </Button>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={save}
-                  disabled={!dirty || saving || !!error}
-                >
-                  {saving ? '保存中…' : '保存设置'}
-                </Button>
-              </div>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={save}
+                disabled={!dirty || saving || !!error}
+              >
+                {saving ? '保存中…' : '保存'}
+              </Button>
             </div>
           </footer>
         </div>

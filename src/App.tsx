@@ -611,7 +611,7 @@ function App() {
   }, [appConfig])
   const handleOverlay = useCallback(async () => {
     if (!knownPrerequisites) {
-      setError('显示已知目标需要整组图片都有 accepted WCS 和 UTC 曝光中点。')
+      setError('显示已知目标需要整组 WCS 和 UTC 时间。')
       return false
     }
     const searches = frames.map((frame, frameIndex) => {
@@ -1119,7 +1119,7 @@ function App() {
             onClick={handleOpen}
             disabled={isLoading}
             label="打开图像"
-            tooltip={isLoading ? '正在读取图像' : '打开图像'}
+            tooltip={isLoading ? '读取中…' : '打开图像'}
           >
             <FolderOpen size={14} />
           </IconButton>
@@ -1135,7 +1135,7 @@ function App() {
               scienceBusy
             }
             label="关闭所有图像"
-            tooltip={frames.length === 0 ? '当前没有可关闭的图像' : '关闭所有图像'}
+            tooltip={frames.length === 0 ? '无图像' : '关闭全部'}
           >
             <ImageOff size={14} />
           </IconButton>
@@ -1146,13 +1146,7 @@ function App() {
             onClick={() => handleReduction()}
             disabled={frames.length === 0 || isDetecting || isSolving || isPlaying}
             label="归算"
-            tooltip={
-              isPlaying
-                ? '闪图播放中，暂停后才能归算'
-                : frames.length === 0
-                  ? '请先打开 FITS 文件'
-                  : '执行图像归算'
-            }
+            tooltip={isPlaying ? '播放中不可归算' : frames.length === 0 ? '先打开 FITS' : '归算'}
           >
             <Orbit size={14} />
           </IconButton>
@@ -1164,13 +1158,13 @@ function App() {
             label={knownVisible ? '隐藏已知目标' : '显示已知目标'}
             tooltip={
               isPlaying
-                ? '闪图播放中，暂停后才能显示已知目标'
+                ? '播放中不可用'
                 : !mpcorb
-                  ? '请先下载 MPCORB'
+                  ? '需要 MPCORB'
                   : !knownPrerequisites
-                    ? '需要整组图片都完成 WCS 归算并具有 UTC 曝光中点'
+                    ? '需要整组 WCS 和 UTC'
                     : knownVisible
-                      ? `隐藏已知目标（${knownObjectCount} 个）`
+                      ? `隐藏已知目标 · ${knownObjectCount}`
                       : '显示已知目标'
             }
           >
@@ -1185,7 +1179,7 @@ function App() {
             disabled={measurements.length === 0}
             aria-pressed={scienceOpen}
             label="可疑目标列表"
-            tooltip={measurements.length === 0 ? '当前没有可疑目标' : '打开或关闭可疑目标列表'}
+            tooltip={measurements.length === 0 ? '暂无可疑目标' : '可疑目标列表'}
           >
             <ListChecks size={14} />
           </IconButton>
@@ -1194,11 +1188,7 @@ function App() {
             onClick={openReportDialog}
             disabled={!appConfig || reportMeasurements.length === 0}
             label="导出报告"
-            tooltip={
-              reportMeasurements.length === 0
-                ? '至少需要一条可疑目标记录'
-                : '选择 ADES PSV 或 MPC 80-column 格式导出'
-            }
+            tooltip={reportMeasurements.length === 0 ? '先确认一个目标' : '导出报告'}
           >
             <FileOutput size={14} />
           </IconButton>
@@ -1324,7 +1314,7 @@ function App() {
         {isLoading && (
           <OperationDialog
             title="正在读取 FITS"
-            message={loadingProgress?.message ?? '正在读取图像信息…'}
+            message={loadingProgress?.message ?? '读取文件…'}
             progress={loadingProgress?.value ?? null}
           />
         )}
@@ -1335,12 +1325,7 @@ function App() {
             progress={reductionProgress?.value ?? null}
           />
         )}
-        {knownSearchBusy && (
-          <OperationDialog
-            title="正在解析已知目标"
-            message={`正在解析本地 MPCORB 并标识已知小行星位置…`}
-          />
-        )}
+        {knownSearchBusy && <OperationDialog title="正在解析已知目标" message="解析 MPCORB…" />}
       </div>
     </TooltipProvider>
   )

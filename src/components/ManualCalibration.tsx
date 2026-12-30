@@ -14,6 +14,8 @@ import type { DetectedStar, GaiaSource } from '../types/phase2'
 import { useFitsStore } from '../stores/fitsStore'
 import { Button } from './ui/button'
 import { Field, Input } from './ui/form'
+import { Slider } from './ui/slider'
+import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 export interface ManualCalibrationState {
   sources: GaiaSource[]
@@ -269,14 +271,21 @@ export function ManualCalibrationPanel({
   const [nudgeStep, setNudgeStep] = useState(1)
   const update = (patch: Partial<ManualCalibrationSeed>) => onChange({ ...seed, ...patch })
   const visibleSourceCount = matchingCatalogSources(calibration).length
+  const applyDisabledReason = busy
+    ? '归算中…'
+    : approximateMatches < 4
+      ? '参考星重合不足'
+      : seed.catalog_bright_limit_mag > seed.catalog_faint_limit_mag
+        ? '亮端必须小于暗端'
+        : null
   return (
     <section className="absolute bottom-12 left-1/2 z-50 w-[920px] max-w-[calc(100vw-24px)] -translate-x-1/2 overflow-hidden rounded-xl border border-sky-hairline-strong bg-sky-surface-1">
       <header className="flex items-center justify-between border-b border-sky-hairline px-4 py-2.5">
         <div className="flex items-center gap-2">
           <ScanSearch size={15} className="text-sky-accent-yellow" />
-          <span className="text-body-sm font-semibold text-sky-ink">Gaia 人工参考星匹配</span>
+          <span className="text-body-sm font-semibold text-sky-ink">人工对齐</span>
           <span className="rounded border border-sky-accent-yellow/30 bg-sky-accent-yellow/10 px-1.5 py-0.5 text-caption-mono text-sky-accent-yellow">
-            {approximateMatches} 重合 · {visibleSourceCount}/{calibration.sources.length} Gaia
+            重合 {approximateMatches} · Gaia {visibleSourceCount}/{calibration.sources.length}
           </span>
         </div>
         <Button variant="ghost" size="icon" onClick={onClose} aria-label="关闭人工校准">
@@ -284,7 +293,7 @@ export function ManualCalibrationPanel({
         </Button>
       </header>
       <div className="grid grid-cols-[1fr_1fr_1fr_1fr_1.35fr_auto] items-end gap-3 px-4 py-3">
-        <Field label="比例 · arcsec/px">
+        <Field label="比例 · ″/px">
           <Input
             type="number"
             step="0.01"
@@ -293,7 +302,7 @@ export function ManualCalibrationPanel({
             className="font-mono"
           />
         </Field>
-        <Field label="饱和截止 · G ≥">
+        <Field label="亮端 · G ≥">
           <Input
             type="number"
             min="0"
@@ -302,10 +311,10 @@ export function ManualCalibrationPanel({
             value={seed.catalog_bright_limit_mag}
             onChange={(event) => update({ catalog_bright_limit_mag: Number(event.target.value) })}
             className="font-mono"
-            title="排除比该值更亮、可能在图像中饱和的参考星"
+            title="排除可能饱和的亮星"
           />
         </Field>
-        <Field label="暗星截止 · G ≤">
+        <Field label="暗端 · G ≤">
           <Input
             type="number"
             min="0"
@@ -314,10 +323,10 @@ export function ManualCalibrationPanel({
             value={seed.catalog_faint_limit_mag}
             onChange={(event) => update({ catalog_faint_limit_mag: Number(event.target.value) })}
             className="font-mono"
-            title="排除图像中无法可靠检出的暗参考星"
+            title="排除难以检出的暗星"
           />
         </Field>
-        <Field label="旋转 · deg">
+        <Field label="旋转 · °">
           <Input
             type="number"
             step="0.1"
@@ -326,80 +335,66 @@ export function ManualCalibrationPanel({
             className="font-mono"
           />
         </Field>
-        <Field label="旋转微调">
-          <input
+        <div className="flex h-8 items-center">
+          <Slider
             aria-label="旋转微调"
-            type="range"
-            min="-180"
-            max="180"
-            step="0.1"
-            value={seed.rotation_deg}
-            onChange={(event) => update({ rotation_deg: Number(event.target.value) })}
-            className="mb-2 h-1 w-full accent-sky-accent-yellow"
+            value={[seed.rotation_deg]}
+            min={-180}
+            max={180}
+            step={0.1}
+            onValueChange={([value]) => update({ rotation_deg: value })}
           />
-        </Field>
+        </div>
         <div className="flex gap-1">
-          <Button
+          <IconButton
             variant={seed.parity_flipped ? 'primary' : 'ghost'}
-            size="icon"
             onClick={() => update({ parity_flipped: !seed.parity_flipped })}
-            aria-label="水平镜像"
-            title="水平镜像"
+            label="水平镜像"
           >
             <FlipHorizontal2 size={15} />
-          </Button>
-          <Button
+          </IconButton>
+          <IconButton
             variant="ghost"
-            size="icon"
             onClick={() => update({ offset_x_px: 0, offset_y_px: 0, rotation_deg: 0 })}
-            aria-label="重置位置和旋转"
-            title="重置位置和旋转"
+            label="重置"
           >
             <RotateCcw size={14} />
-          </Button>
+          </IconButton>
         </div>
       </div>
       <div className="flex items-center gap-2 border-t border-sky-hairline/70 px-4 py-2">
-        <span className="text-label text-sky-ink-subtle">位置微调</span>
+        <span className="text-label text-sky-ink-subtle">微调</span>
         <div className="grid grid-cols-3 grid-rows-2 gap-1">
           <span />
-          <Button
+          <IconButton
             variant="ghost"
-            size="icon"
             onClick={() => update({ offset_y_px: seed.offset_y_px - nudgeStep })}
-            aria-label="向上微调"
-            title="向上微调"
+            label="上移"
           >
             <ArrowUp size={13} />
-          </Button>
+          </IconButton>
           <span />
-          <Button
+          <IconButton
             variant="ghost"
-            size="icon"
             onClick={() => update({ offset_x_px: seed.offset_x_px - nudgeStep })}
-            aria-label="向左微调"
-            title="向左微调"
+            label="左移"
           >
             <ArrowLeft size={13} />
-          </Button>
-          <Button
+          </IconButton>
+          <IconButton
             variant="ghost"
-            size="icon"
             onClick={() => update({ offset_y_px: seed.offset_y_px + nudgeStep })}
-            aria-label="向下微调"
-            title="向下微调"
+            label="下移"
           >
             <ArrowDown size={13} />
-          </Button>
-          <Button
+          </IconButton>
+          <IconButton
             variant="ghost"
-            size="icon"
             onClick={() => update({ offset_x_px: seed.offset_x_px + nudgeStep })}
-            aria-label="向右微调"
-            title="向右微调"
+            label="右移"
           >
             <ArrowRight size={13} />
-          </Button>
+          </IconButton>
         </div>
         <div className="ml-1 flex overflow-hidden rounded-lg border border-sky-hairline">
           {[1, 5, 20].map((step) => (
@@ -452,18 +447,21 @@ export function ManualCalibrationPanel({
         </div>
       </div>
       <footer className="flex items-center justify-end border-t border-sky-hairline px-4 py-2.5">
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={onApply}
-          disabled={
-            busy ||
-            approximateMatches < 4 ||
-            seed.catalog_bright_limit_mag > seed.catalog_faint_limit_mag
-          }
-        >
-          {busy ? '归算中…' : '确认参考星匹配并归算'}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span tabIndex={-1} className="inline-flex">
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={onApply}
+                disabled={applyDisabledReason != null}
+              >
+                {busy ? '归算中…' : '确认并归算'}
+              </Button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{applyDisabledReason ?? '确认并归算'}</TooltipContent>
+        </Tooltip>
       </footer>
     </section>
   )

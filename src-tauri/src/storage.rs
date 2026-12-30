@@ -1,3 +1,4 @@
+use crate::catalog::vizier::GaiaCatalogConfig;
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -283,6 +284,7 @@ pub struct AppConfig {
     pub photometry: PhotometryConfig,
     pub report: ReportConfig,
     pub data: DataConfig,
+    pub gaia_catalog: GaiaCatalogConfig,
 }
 
 impl Default for AppConfig {
@@ -311,6 +313,7 @@ impl Default for AppConfig {
             photometry: PhotometryConfig::default(),
             report: ReportConfig::default(),
             data: DataConfig::default(),
+            gaia_catalog: GaiaCatalogConfig::default(),
         }
     }
 }

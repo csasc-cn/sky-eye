@@ -1,9 +1,70 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use std::time::Duration;
-const ENDPOINT: &str = "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync";
+use tokio::sync::Mutex;
+use tokio::task::JoinSet;
+
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(45);
 const TABLE: &str = "J/ApJ/867/105/refcat2";
+const OUTPUT_COLUMNS: &str =
+    "RA_ICRS,DE_ICRS,Gmag,e_Gmag,gmag,e_gmag,rmag,e_rmag,imag,e_imag,zmag,e_zmag,dupvar,r1,r10";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EndpointKind {
+    Tap,
+    Asu,
+}
+
+struct Refcat2Endpoint {
+    label: &'static str,
+    url: &'static str,
+    kind: EndpointKind,
+}
+
+const ENDPOINTS: [Refcat2Endpoint; 8] = [
+    Refcat2Endpoint {
+        label: "法国 VizieR TAP",
+        url: "https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync",
+        kind: EndpointKind::Tap,
+    },
+    Refcat2Endpoint {
+        label: "美国 VizieR",
+        url: crate::catalog::vizier::VIZIER_USA_ASU,
+        kind: EndpointKind::Asu,
+    },
+    Refcat2Endpoint {
+        label: "中国 VizieR",
+        url: crate::catalog::vizier::VIZIER_CHINA_ASU,
+        kind: EndpointKind::Asu,
+    },
+    Refcat2Endpoint {
+        label: "南非 VizieR",
+        url: crate::catalog::vizier::VIZIER_SOUTH_AFRICA_ASU,
+        kind: EndpointKind::Asu,
+    },
+    Refcat2Endpoint {
+        label: "法国 VizieR",
+        url: crate::catalog::vizier::VIZIER_FRANCE_ASU,
+        kind: EndpointKind::Asu,
+    },
+    Refcat2Endpoint {
+        label: "日本 VizieR",
+        url: crate::catalog::vizier::VIZIER_JAPAN_ASU,
+        kind: EndpointKind::Asu,
+    },
+    Refcat2Endpoint {
+        label: "印度 VizieR",
+        url: crate::catalog::vizier::VIZIER_INDIA_ASU,
+        kind: EndpointKind::Asu,
+    },
+    Refcat2Endpoint {
+        label: "俄罗斯 VizieR",
+        url: crate::catalog::vizier::VIZIER_RUSSIA_ASU,
+        kind: EndpointKind::Asu,
+    },
+];
 #[derive(Debug, Clone, Deserialize)]
 pub struct Refcat2Query {
     pub ra_deg: f64,
@@ -96,10 +157,26 @@ pub struct Refcat2Result {
     pub response_sha256: String,
     pub adql: String,
 }
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Refcat2Client {
     http: reqwest::Client,
+    preferred: Arc<Mutex<Option<usize>>>,
 }
+
+impl Default for Refcat2Client {
+    fn default() -> Self {
+        let http = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(4))
+            .user_agent(format!("SkyEye/{}", env!("CARGO_PKG_VERSION")))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            http,
+            preferred: Arc::new(Mutex::new(None)),
+        }
+    }
+}
+
 impl Refcat2Client {
     pub async fn query(&self, q: Refcat2Query) -> Result<Refcat2Result, String> {
         if !(0.0..360.0).contains(&q.ra_deg)
@@ -110,16 +187,74 @@ impl Refcat2Client {
         }
         let max = q.max_rows.unwrap_or(20_000).min(50_000);
         let adql = build_adql(&q, max);
+        let preferred = *self.preferred.lock().await;
+        let mut errors = Vec::new();
+
+        if let Some(index) = preferred {
+            match self.query_endpoint(index, &q, &adql, max).await {
+                Ok(result) if !result.stars.is_empty() => return Ok(result),
+                Ok(_) => errors.push(format!("{}: 未返回 REFCAT2 数据", ENDPOINTS[index].label)),
+                Err(error) => errors.push(format!("{}: {error}", ENDPOINTS[index].label)),
+            }
+        }
+
+        let mut tasks = JoinSet::new();
+        for (index, _) in ENDPOINTS.iter().enumerate() {
+            if Some(index) == preferred {
+                continue;
+            }
+            let client = self.clone();
+            let query = q.clone();
+            let adql = adql.clone();
+            tasks.spawn(async move {
+                let result = client.query_endpoint(index, &query, &adql, max).await;
+                (index, result)
+            });
+        }
+        while let Some(joined) = tasks.join_next().await {
+            match joined {
+                Ok((index, Ok(result))) if !result.stars.is_empty() => {
+                    *self.preferred.lock().await = Some(index);
+                    tasks.abort_all();
+                    return Ok(result);
+                }
+                Ok((index, Ok(_))) => {
+                    errors.push(format!("{}: 未返回 REFCAT2 数据", ENDPOINTS[index].label));
+                }
+                Ok((index, Err(error))) => {
+                    errors.push(format!("{}: {error}", ENDPOINTS[index].label));
+                }
+                Err(error) => errors.push(format!("查询任务失败：{error}")),
+            }
+        }
+        Err(format!("所有 REFCAT2 镜像均不可用：{}", errors.join("；")))
+    }
+
+    async fn query_endpoint(
+        &self,
+        index: usize,
+        q: &Refcat2Query,
+        adql: &str,
+        max: u32,
+    ) -> Result<Refcat2Result, String> {
+        let endpoint = &ENDPOINTS[index];
+        match endpoint.kind {
+            EndpointKind::Tap => self.query_tap(endpoint.url, adql).await,
+            EndpointKind::Asu => self.query_asu(endpoint.url, q, max).await,
+        }
+    }
+
+    async fn query_tap(&self, endpoint: &str, adql: &str) -> Result<Refcat2Result, String> {
         let form = [
             ("REQUEST", "doQuery"),
             ("LANG", "ADQL"),
             ("FORMAT", "json"),
-            ("QUERY", adql.as_str()),
+            ("QUERY", adql),
         ];
         let res = self
             .http
-            .post(ENDPOINT)
-            .timeout(Duration::from_secs(45))
+            .post(endpoint)
+            .timeout(REQUEST_TIMEOUT)
             .form(&form)
             .send()
             .await
@@ -132,12 +267,58 @@ impl Refcat2Client {
                 tap_error_message(&body)
             ));
         }
-        let stars = parse(&body)?;
+        if body.trim_start().starts_with('<') {
+            return Err("VizieR TAP 返回了 HTML 而不是 JSON".into());
+        }
+        let stars = parse_tap_json(&body)?;
         Ok(Refcat2Result {
             catalog: "ATLAS2".into(),
             stars,
             response_sha256: hex::encode(Sha256::digest(body.as_bytes())),
-            adql,
+            adql: adql.to_string(),
+        })
+    }
+
+    async fn query_asu(
+        &self,
+        endpoint: &str,
+        q: &Refcat2Query,
+        max: u32,
+    ) -> Result<Refcat2Result, String> {
+        let coordinates = format!("{:.8}{:+.8}", q.ra_deg, q.dec_deg);
+        let radius = format!("{:.4}", q.radius_deg * 3600.0);
+        let max_rows = max.to_string();
+        let res = self
+            .http
+            .get(endpoint)
+            .timeout(REQUEST_TIMEOUT)
+            .query(&[
+                ("-source", TABLE),
+                ("-c", coordinates.as_str()),
+                ("-c.rs", radius.as_str()),
+                ("-out", OUTPUT_COLUMNS),
+                ("-out.max", max_rows.as_str()),
+            ])
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        let status = res.status();
+        let body = res.text().await.map_err(|e| e.to_string())?;
+        if !status.is_success() {
+            return Err(format!("VizieR ASU HTTP {status}"));
+        }
+        if body.trim_start().starts_with('<') {
+            return Err("VizieR ASU 返回了 HTML 而不是 TSV".into());
+        }
+        let stars = parse_asu_tsv(&body)?;
+        Ok(Refcat2Result {
+            catalog: "ATLAS2".into(),
+            stars,
+            response_sha256: hex::encode(Sha256::digest(body.as_bytes())),
+            adql: format!(
+                "VizieR ASU: source={TABLE}, center={:.8} {:+.8}, radius={:.8} deg, max={max}",
+                q.ra_deg, q.dec_deg, q.radius_deg
+            ),
         })
     }
 }
@@ -176,41 +357,98 @@ struct Tap {
 struct Col {
     name: String,
 }
-fn parse(body: &str) -> Result<Vec<Refcat2Star>, String> {
+fn parse_tap_json(body: &str) -> Result<Vec<Refcat2Star>, String> {
     let t: Tap = serde_json::from_str(body).map_err(|e| e.to_string())?;
-    let col_exact = |n: &str| t.metadata.iter().position(|c| c.name == n);
-    let col = |n: &str| {
-        t.metadata
-            .iter()
-            .position(|c| c.name.eq_ignore_ascii_case(n))
-    };
+    let columns: Vec<String> = t.metadata.into_iter().map(|c| c.name).collect();
+    rows_to_stars(&columns, &t.data)
+}
+
+fn parse_asu_tsv(body: &str) -> Result<Vec<Refcat2Star>, String> {
+    let lines: Vec<&str> = body.lines().collect();
+    let header = lines
+        .iter()
+        .position(|line| {
+            let line = line.trim();
+            !line.is_empty() && !line.starts_with('#') && line.contains('\t')
+        })
+        .ok_or("VizieR ASU 未返回 REFCAT2 表头")?;
+    let columns: Vec<String> = lines[header]
+        .split('\t')
+        .map(|c| c.trim().to_string())
+        .collect();
+    let separator = lines
+        .iter()
+        .enumerate()
+        .skip(header + 1)
+        .find_map(|(i, line)| line.trim_start().starts_with("---").then_some(i))
+        .ok_or("VizieR ASU 响应缺少数据分隔行")?;
+    let rows: Vec<Vec<Value>> = lines
+        .iter()
+        .skip(separator + 1)
+        .filter(|line| !line.trim().is_empty() && !line.trim_start().starts_with('#'))
+        .map(|line| {
+            line.split('\t')
+                .map(|cell| {
+                    let cell = cell.trim();
+                    if cell.is_empty() {
+                        Value::Null
+                    } else {
+                        Value::String(cell.to_string())
+                    }
+                })
+                .collect()
+        })
+        .collect();
+    rows_to_stars(&columns, &rows)
+}
+
+fn rows_to_stars(columns: &[String], rows: &[Vec<Value>]) -> Result<Vec<Refcat2Star>, String> {
+    let col_exact = |n: &str| columns.iter().position(|c| c == n);
+    let col = |n: &str| columns.iter().position(|c| c.eq_ignore_ascii_case(n));
     let req = |n: &str| col(n).ok_or_else(|| format!("REFCAT2 missing {n}"));
     let ra = req("RA_ICRS")?;
     let de = req("DE_ICRS")?;
-    let v =
-        |row: &Vec<Value>, idx: Option<usize>| idx.and_then(|i| row.get(i)).and_then(Value::as_f64);
-    t.data
-        .iter()
+    rows.iter()
         .map(|r| {
             Ok(Refcat2Star {
-                ra_deg: v(r, Some(ra)).ok_or("bad RA")?,
-                dec_deg: v(r, Some(de)).ok_or("bad Dec")?,
-                gaia_g_mag: v(r, col_exact("Gmag")),
-                gaia_g_error: v(r, col_exact("e_Gmag")),
-                g_mag: v(r, col_exact("gmag")),
-                g_error: v(r, col_exact("e_gmag")),
-                r_mag: v(r, col("rmag")),
-                r_error: v(r, col("e_rmag")),
-                i_mag: v(r, col("imag")),
-                i_error: v(r, col("e_imag")),
-                z_mag: v(r, col("zmag")),
-                z_error: v(r, col("e_zmag")),
-                duplicate_variable: col("dupvar").and_then(|i| r.get(i)).and_then(Value::as_i64),
-                isolation_1mag_arcsec: v(r, col("r1")),
-                isolation_10mag_arcsec: v(r, col("r10")),
+                ra_deg: cell_f64(r, Some(ra)).ok_or("bad RA")?,
+                dec_deg: cell_f64(r, Some(de)).ok_or("bad Dec")?,
+                gaia_g_mag: cell_f64(r, col_exact("Gmag")),
+                gaia_g_error: cell_f64(r, col_exact("e_Gmag")),
+                g_mag: cell_f64(r, col_exact("gmag")),
+                g_error: cell_f64(r, col_exact("e_gmag")),
+                r_mag: cell_f64(r, col("rmag")),
+                r_error: cell_f64(r, col("e_rmag")),
+                i_mag: cell_f64(r, col("imag")),
+                i_error: cell_f64(r, col("e_imag")),
+                z_mag: cell_f64(r, col("zmag")),
+                z_error: cell_f64(r, col("e_zmag")),
+                duplicate_variable: cell_i64(r, col("dupvar")),
+                isolation_1mag_arcsec: cell_f64(r, col("r1")),
+                isolation_10mag_arcsec: cell_f64(r, col("r10")),
             })
         })
         .collect()
+}
+
+fn cell_f64(row: &[Value], index: Option<usize>) -> Option<f64> {
+    index
+        .and_then(|i| row.get(i))
+        .and_then(|value| match value {
+            Value::Number(number) => number.as_f64(),
+            Value::String(text) => text.trim().parse().ok(),
+            _ => None,
+        })
+}
+
+fn cell_i64(row: &[Value], index: Option<usize>) -> Option<i64> {
+    index
+        .and_then(|i| row.get(i))
+        .and_then(|value| match value {
+            Value::Number(number) => number.as_i64(),
+            Value::String(text) => text.trim().parse().ok(),
+            _ => None,
+        })
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -332,9 +570,25 @@ mod tests {
           "metadata":[{"name":"RA_ICRS"},{"name":"DE_ICRS"},{"name":"Gmag"},{"name":"e_Gmag"},{"name":"gmag"},{"name":"e_gmag"}],
           "data":[[12.0,-3.0,16.1,0.01,16.7,0.02]]
         }"#;
-        let stars = parse(body).unwrap();
+        let stars = parse_tap_json(body).unwrap();
         assert_eq!(stars[0].gaia_g_mag, Some(16.1));
         assert_eq!(stars[0].g_mag, Some(16.7));
+    }
+
+    #[test]
+    fn parses_asu_tsv_with_case_sensitive_bands() {
+        let body = "#Table J_ApJ_867_105_refcat2:\n\
+RA_ICRS\tDE_ICRS\tGmag\te_Gmag\tgmag\te_gmag\trmag\te_rmag\timag\te_imag\tzmag\te_zmag\tdupvar\tr1\tr10\n\
+deg\tdeg\tmag\tmag\tmag\tmag\tmag\tmag\tmag\tmag\tmag\tmag\t \tarcsec\tarcsec\n\
+------------\t------------\t------\t------\t------\t------\t------\t------\t------\t------\t------\t------\t-\t----\t----\n\
+002.99301190\t-11.03502074\t18.619\t 0.002\t20.214\t 0.018\t18.939\t 0.012\t17.907\t 0.011\t17.434\t 0.012\t2\t99.9\t99.9\n";
+        let stars = parse_asu_tsv(body).unwrap();
+        assert_eq!(stars.len(), 1);
+        assert_eq!(stars[0].gaia_g_mag, Some(18.619));
+        assert_eq!(stars[0].g_mag, Some(20.214));
+        assert_eq!(stars[0].r_mag, Some(18.939));
+        assert_eq!(stars[0].duplicate_variable, Some(2));
+        assert_eq!(stars[0].isolation_1mag_arcsec, Some(99.9));
     }
 
     #[test]

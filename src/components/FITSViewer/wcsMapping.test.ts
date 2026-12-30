@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { WCS } from '../../types/phase2'
 import { pixelToSky, skyToPixel } from './FITSViewer'
+import { FRAGMENT_SOURCE, mapReferenceToSource } from './fitsRenderer'
 
 const base: WCS = {
   crpix1: 1024,
@@ -42,5 +43,26 @@ describe('TAN WCS blink mapping', () => {
 
   it('returns null for a sky point behind the tangent plane', () => {
     expect(skyToPixel(180, -72, base)).toBeNull()
+  })
+
+  it('maps identity WCS without flipping or shifting pixels', () => {
+    const mapped = mapReferenceToSource(123.5, 456.25, base, base)
+    expect(mapped.x).toBeCloseTo(123.5, 7)
+    expect(mapped.y).toBeCloseTo(456.25, 7)
+  })
+
+  it('composes pixelToSky and skyToPixel for a different source frame', () => {
+    const source = { ...base, crpix1: 1000, crpix2: 990, crval1: 359.985 }
+    const mapped = mapReferenceToSource(800, 1200, base, source)
+    const sky = pixelToSky(800, 1200, base)
+    const expected = skyToPixel(sky.ra, sky.dec, source)
+    expect(expected).not.toBeNull()
+    expect(mapped.x).toBeCloseTo(expected!.x, 7)
+    expect(mapped.y).toBeCloseTo(expected!.y, 7)
+  })
+
+  it('keeps aligned texture sampling top-down', () => {
+    expect(FRAGMENT_SOURCE).toContain('sampleUv = sourcePixel / sourceSize;')
+    expect(FRAGMENT_SOURCE).not.toContain('1.0 - sourcePixel.y / sourceSize.y')
   })
 })

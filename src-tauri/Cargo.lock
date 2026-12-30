@@ -4508,6 +4508,7 @@ dependencies = [
  "nalgebra 0.34.2",
  "ndarray",
  "num-traits",
+ "quick-xml",
  "rayon",
  "reqwest",
  "sep-sys",
