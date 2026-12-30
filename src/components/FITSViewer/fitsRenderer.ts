@@ -68,7 +68,7 @@ const VERTEX_SOURCE = `#version 300 es
     gl_Position = vec4(pos * 2.0 - 1.0, 0.0, 1.0);
   }`
 
-const FRAGMENT_SOURCE = `#version 300 es
+export const FRAGMENT_SOURCE = `#version 300 es
   precision highp float;
   uniform sampler2D image;
   uniform float blackPoint;
@@ -110,7 +110,8 @@ const FRAGMENT_SOURCE = `#version 300 es
       vec2 sourcePixel = sourceCrpix + sourceInvCd * sourceTangent;
       outside = outside || sourcePixel.x < 0.0 || sourcePixel.y < 0.0
         || sourcePixel.x >= sourceSize.x || sourcePixel.y >= sourceSize.y;
-      sampleUv = vec2(sourcePixel.x / sourceSize.x, 1.0 - sourcePixel.y / sourceSize.y);
+      // Texture row 0 is FITS row 0 (top), so v follows the top-down source pixel.
+      sampleUv = sourcePixel / sourceSize;
     }
     float source = outside ? 0.0 : texture(image, sampleUv).r;
     float value = clamp((source - blackPoint) / max(whitePoint - blackPoint, 1.0e-20), 0.0, 1.0);
@@ -147,12 +148,16 @@ export class FITSRenderer implements FrameRenderer {
   private textureBytes = 0
   private evictionCount = 0
   private activeKey: string | null = null
+  private linearFiltering: boolean
 
   constructor(canvas: HTMLCanvasElement, onContextRestored: () => void) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false })
     if (!gl) throw new Error('WebGL2 不可用')
     this.gl = gl
     this.canvas = canvas
+    // R32F is not filterable in core WebGL2; LINEAR makes the texture
+    // incomplete and every sample returns zero unless this extension exists.
+    this.linearFiltering = gl.getExtension('OES_texture_float_linear') !== null
 
     const compile = (type: number, source: string) => {
       const shader = gl.createShader(type)
@@ -241,16 +246,9 @@ export class FITSRenderer implements FrameRenderer {
     gl.uniform1i(this.uniforms.aligned, params.alignment ? 1 : 0)
     gl.uniform2f(this.uniforms.outputSize, outputWidth, outputHeight)
     gl.uniform2f(this.uniforms.sourceSize, params.width, params.height)
-    gl.texParameteri(
-      gl.TEXTURE_2D,
-      gl.TEXTURE_MIN_FILTER,
-      params.alignment ? gl.LINEAR : gl.NEAREST,
-    )
-    gl.texParameteri(
-      gl.TEXTURE_2D,
-      gl.TEXTURE_MAG_FILTER,
-      params.alignment ? gl.LINEAR : gl.NEAREST,
-    )
+    const filter = params.alignment && this.linearFiltering ? gl.LINEAR : gl.NEAREST
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter)
     if (params.alignment)
       this.setAlignmentUniforms(params.alignment.reference, params.alignment.source)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -448,7 +446,7 @@ class CanvasFITSRenderer implements FrameRenderer {
   }
 }
 
-function mapReferenceToSource(
+export function mapReferenceToSource(
   x: number,
   y: number,
   reference: AlignmentWcs,

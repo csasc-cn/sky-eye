@@ -81,9 +81,6 @@ function TargetCutout({
           width: `${Math.min(50, Math.max(6, (measurement.aperture_radius_px / 32) * 100))}%`,
         }}
       />
-      <span className="absolute bottom-2 left-2 rounded bg-sky-overlay/70 px-1.5 py-1 text-caption-mono text-sky-ink-muted">
-        64 × 64 px
-      </span>
     </div>
   )
 }
@@ -122,40 +119,33 @@ export function SuspiciousTargetDialog({
     <Dialog className="z-[130]" aria-modal="true" aria-labelledby="suspicious-target-title">
       <DialogSurface className="w-[min(720px,calc(100vw-32px))]">
         <DialogHeader
-          title={<span id="suspicious-target-title">可疑目标确认</span>}
+          title={<span id="suspicious-target-title">确认目标</span>}
           meta={`第 ${measurement.frame_index + 1} 帧`}
         />
 
-        <DialogBody className="grid gap-6 md:grid-cols-[minmax(0,1.1fr)_minmax(240px,.9fr)]">
+        <DialogBody className="grid gap-5 md:grid-cols-[minmax(0,1.1fr)_minmax(240px,.9fr)]">
           <TargetCutout measurement={measurement} pixels={pixels} width={width} height={height} />
-          <div className="flex min-w-0 flex-col gap-4">
-            <section className="flex min-w-0 flex-col">
-              <Metric
-                label="X / Y"
-                value={`${measurement.x.toFixed(2)} / ${measurement.y.toFixed(2)}`}
-              />
-              <Metric label="SNR" value={measurement.snr?.toFixed(2) ?? '—'} />
-              <Metric label="Flux" value={measurement.flux.toFixed(0)} />
-              <Metric
-                label="FWHM"
-                value={measurement.fwhm_px == null ? '—' : `${measurement.fwhm_px.toFixed(2)} px`}
-              />
-              <Metric label="Ellipticity" value={measurement.ellipticity?.toFixed(3) ?? '—'} />
-            </section>
-            <section className="flex min-w-0 flex-col">
-              <Metric label="RA" value={measurement.ra_deg?.toFixed(7) ?? '不可用'} />
-              <Metric label="Dec" value={measurement.dec_deg?.toFixed(7) ?? '不可用'} />
-              <Metric
-                label="UTC midpoint"
-                value={measurement.midpoint_utc?.replace('T', ' ') ?? '不可用'}
-              />
-            </section>
+          <section className="flex min-w-0 flex-col">
+            <Metric
+              label="位置"
+              value={`${measurement.x.toFixed(2)}, ${measurement.y.toFixed(2)}`}
+            />
+            <Metric label="SNR" value={measurement.snr?.toFixed(2) ?? '—'} />
+            <Metric label="流量" value={measurement.flux.toFixed(0)} />
+            <Metric
+              label="FWHM"
+              value={measurement.fwhm_px == null ? '—' : `${measurement.fwhm_px.toFixed(2)} px`}
+            />
+            <Metric label="椭率" value={measurement.ellipticity?.toFixed(3) ?? '—'} />
+            <Metric label="RA" value={measurement.ra_deg?.toFixed(7) ?? '—'} />
+            <Metric label="Dec" value={measurement.dec_deg?.toFixed(7) ?? '—'} />
+            <Metric label="UTC" value={measurement.midpoint_utc?.replace('T', ' ') ?? '—'} />
             {measurement.flags.length > 0 && (
-              <div className="text-label leading-4 text-sky-accent-yellow">
-                质量标志：{measurement.flags.join(', ')}
+              <div className="mt-2 text-label leading-4 text-sky-accent-yellow">
+                {measurement.flags.join(', ')}
               </div>
             )}
-          </div>
+          </section>
         </DialogBody>
 
         <div className="shrink-0 border-t border-sky-hairline px-5 py-4">
@@ -163,7 +153,7 @@ export function SuspiciousTargetDialog({
             htmlFor="suspicious-target-designation"
             className="mb-1.5 block text-label text-sky-ink-subtle"
           >
-            临时编号 / trkSub
+            临时编号
           </label>
           <Input
             ref={inputRef}
@@ -203,7 +193,7 @@ export function SuspiciousTargetDialog({
             onClick={submit}
             disabled={busy || Boolean(validateTrackletDesignation(designation))}
           >
-            {busy ? '正在加入…' : '加入队列'}
+            {busy ? '确认中…' : '确认'}
           </Button>
         </DialogFooter>
       </DialogSurface>

@@ -1,13 +1,13 @@
 import { useCallback, useEffect } from 'react'
-import { ChevronLeft, ChevronRight, Contrast, Maximize2, Play, Square } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Contrast, Maximize2, Play, Square } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useSessionStore } from '../stores/sessionStore'
 import { blinkNext, blinkPrev, blinkSetFrame, blinkSetSpeed } from '../lib/tauri'
-import { Button } from './ui/button'
+import { Field } from './ui/form'
 import { Select } from './ui/select'
 import { Slider } from './ui/slider'
 import { Panel } from './ui/surface'
-import { IconButton } from './ui/tooltip'
+import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from './ui/tooltip'
 
 interface DisplaySidebarProps {
   stretchMode: 'linear' | 'asinh'
@@ -128,51 +128,46 @@ export function DisplaySidebar({
   }, [changeFrame, frames.length, setSpeed, toggleBlink])
 
   return (
-    <Panel
-      className="w-60 shrink-0 border-l border-sky-hairline"
-      title="显示"
-      aria-label="显示与帧控制"
-    >
-      <section className="border-b border-sky-hairline px-3 py-3">
-        <label htmlFor="display-stretch" className="mb-1.5 block text-label text-sky-ink-subtle">
-          图像拉伸
-        </label>
-        <Select
-          id="display-stretch"
-          value={stretchMode}
-          options={[
-            { value: 'linear', label: 'ZScale · 线性' },
-            { value: 'asinh', label: 'ZScale · Asinh' },
-          ]}
-          onValueChange={(value) => onStretchModeChange(value as 'linear' | 'asinh')}
-          className="h-7 text-label"
-        />
-        <div className="mt-2 grid grid-cols-2 gap-1">
+    <Panel className="w-60 shrink-0 border-l border-sky-hairline" aria-label="显示与帧控制">
+      <section className="space-y-3 border-b border-sky-hairline px-3 py-3">
+        <Field label="拉伸" htmlFor="display-stretch">
+          <Select
+            id="display-stretch"
+            value={stretchMode}
+            options={[
+              { value: 'linear', label: '线性' },
+              { value: 'asinh', label: 'Asinh' },
+            ]}
+            onValueChange={(value) => onStretchModeChange(value as 'linear' | 'asinh')}
+            title="ZScale 自动拉伸"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-1.5">
           <IconButton
             variant="ghost"
-            className="w-full"
+            className="h-8 w-full"
             onClick={onFitView}
             label="适应窗口"
-            tooltip="居中图像并缩放到适合当前窗口"
+            tooltip="适应窗口"
           >
-            <Maximize2 size={13} />
+            <Maximize2 size={14} />
           </IconButton>
           <IconButton
             variant={inverted ? 'tool' : 'ghost'}
-            className="w-full"
+            className="h-8 w-full"
             onClick={() => onInvertedChange(!inverted)}
             aria-pressed={inverted}
             label="反色"
-            tooltip={inverted ? '切换为亮星暗背景' : '切换为暗星亮背景'}
+            tooltip={inverted ? '亮星暗背景' : '暗星亮背景'}
           >
-            <Contrast size={13} />
+            <Contrast size={14} />
           </IconButton>
         </div>
       </section>
 
       <section className="flex min-h-0 flex-1 flex-col">
         <div className="flex h-8 shrink-0 items-center justify-between border-b border-sky-hairline px-3">
-          <span className="text-label text-sky-ink-subtle">FITS 列表</span>
+          <span className="text-label text-sky-ink-subtle">帧</span>
           <span className="text-caption-mono text-sky-ink-tertiary">{frames.length}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -181,18 +176,31 @@ export function DisplaySidebar({
               key={frame.path || index}
               onClick={() => selectFrame(index)}
               aria-current={index === currentFrameIndex ? 'true' : undefined}
-              className={`w-full border-b border-sky-hairline px-3 py-2 text-left text-label transition-colors ${
+              className={`w-full border-b border-sky-hairline px-3 py-1.5 text-left transition-colors ${
                 index === currentFrameIndex
                   ? 'bg-sky-selection text-sky-ink'
                   : 'text-sky-ink-muted hover:bg-sky-surface-2 hover:text-sky-ink'
               }`}
             >
-              <div className="truncate font-normal text-sky-ink">{frame.label}</div>
-              <div className="mt-0.5 flex items-center justify-between text-caption-mono text-sky-ink-tertiary">
-                <span>
-                  {frame.width}×{frame.height}
-                </span>
-                {frame.solved && <span className="font-sans text-sky-success">已归算</span>}
+              <div className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate text-body-sm">{frame.label}</span>
+                {frame.solved && (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        role="img"
+                        className="inline-flex shrink-0 text-sky-success"
+                        aria-label="已归算"
+                      >
+                        <Check size={13} />
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="left">已归算</TooltipContent>
+                  </Tooltip>
+                )}
+              </div>
+              <div className="mt-0.5 text-caption-mono text-sky-ink-tertiary">
+                {frame.width}×{frame.height}
               </div>
             </button>
           ))}
@@ -202,37 +210,40 @@ export function DisplaySidebar({
       {frames.length >= 2 && (
         <section className="shrink-0 border-t border-sky-hairline px-3 py-3">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-label text-sky-ink-subtle">闪烁控制</span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="text-label text-sky-ink-subtle">闪烁</span>
+              </TooltipTrigger>
+              <TooltipContent side="left">Space 播放/暂停 · ← → 切帧 · ↑ ↓ 速度</TooltipContent>
+            </Tooltip>
             <span className="text-caption-mono text-sky-ink-muted">
               {currentFrameIndex + 1}/{frames.length}
             </span>
           </div>
 
-          <div className="grid grid-cols-3 gap-1">
-            <Button
+          <div className="grid grid-cols-3 gap-1.5">
+            <IconButton
               variant="ghost"
-              size="sm"
+              className="h-8 w-full"
               onClick={() => changeFrame('previous')}
-              onMouseDown={(event) => event.preventDefault()}
               disabled={isPlaying}
-              aria-label="上一帧"
-              title={isPlaying ? '播放中无法切帧' : '上一帧'}
+              label="上一帧"
+              tooltip={isPlaying ? '播放中无法切帧' : '上一帧（←）'}
             >
               <ChevronLeft size={15} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
+            </IconButton>
+            <IconButton
+              variant={isPlaying ? 'tool' : 'ghost'}
+              className="h-8 w-full"
               onClick={toggleBlink}
-              onMouseDown={(event) => event.preventDefault()}
               disabled={blinkPrep != null}
-              aria-label={isPlaying ? '停止闪烁' : '开始闪烁'}
-              title={
+              label={isPlaying ? '停止闪烁' : '开始闪烁'}
+              tooltip={
                 blinkPrep != null
                   ? `闪图准备中 ${blinkPrep.loaded}/${blinkPrep.total}`
                   : isPlaying
-                    ? '停止'
-                    : '开始'
+                    ? '停止（Space）'
+                    : '播放（Space）'
               }
             >
               {blinkPrep != null ? (
@@ -244,70 +255,51 @@ export function DisplaySidebar({
               ) : (
                 <Play size={14} />
               )}
-            </Button>
-            <Button
+            </IconButton>
+            <IconButton
               variant="ghost"
-              size="sm"
+              className="h-8 w-full"
               onClick={() => changeFrame('next')}
-              onMouseDown={(event) => event.preventDefault()}
               disabled={isPlaying}
-              aria-label="下一帧"
-              title={isPlaying ? '播放中无法切帧' : '下一帧'}
+              label="下一帧"
+              tooltip={isPlaying ? '播放中无法切帧' : '下一帧（→）'}
             >
               <ChevronRight size={15} />
-            </Button>
+            </IconButton>
           </div>
 
-          <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2">
+          <div className="mt-3 flex items-center gap-2">
             <Slider
-              aria-label="闪烁速度"
+              aria-label="闪烁速度（↑ ↓）"
               value={[speedMs]}
               min={50}
               max={1000}
               step={50}
               onValueChange={([value]) => setSpeed(value)}
             />
-            <span className="w-12 text-right text-caption-mono text-sky-ink-subtle">
+            <span className="w-12 shrink-0 text-right text-caption-mono text-sky-ink-subtle">
               {speedMs} ms
             </span>
           </div>
 
           <div className="mt-3">
-            <label
-              htmlFor="blink-alignment"
-              className="mb-1 block text-caption-mono text-sky-ink-subtle"
-            >
-              对齐方式
-            </label>
-            <Select
-              id="blink-alignment"
-              value={blinkAlignment}
-              options={[
-                { value: 'raw', label: '原始像素' },
-                { value: 'wcs', label: 'WCS 参考星对齐', disabled: !canAlign },
-              ]}
-              onValueChange={(value) => {
-                const mode = value as 'raw' | 'wcs'
-                if (mode === 'wcs' && !canAlign) return
-                useSessionStore.getState().setBlinkAlignment(mode, currentFrameIndex)
-              }}
-              disabled={isPlaying}
-              title={!canAlign ? '整组图片完成并接受 WCS 归算后可用' : undefined}
-            />
-          </div>
-
-          <div className="mt-3 border-t border-sky-hairline pt-2 text-caption-mono text-sky-ink-tertiary">
-            <div className="flex items-center justify-between">
-              <span>
-                <kbd className="font-sans text-sky-ink-subtle">Space</kbd> 播放 / 暂停
-              </span>
-              <span>
-                <kbd className="font-sans text-sky-ink-subtle">← →</kbd> 切帧
-              </span>
-            </div>
-            <div>
-              <kbd className="font-sans text-sky-ink-subtle">↑ ↓</kbd> 加快 / 减慢
-            </div>
+            <Field label="对齐" htmlFor="blink-alignment">
+              <Select
+                id="blink-alignment"
+                value={blinkAlignment}
+                options={[
+                  { value: 'raw', label: '原始像素' },
+                  { value: 'wcs', label: 'WCS 对齐', disabled: !canAlign },
+                ]}
+                onValueChange={(value) => {
+                  const mode = value as 'raw' | 'wcs'
+                  if (mode === 'wcs' && !canAlign) return
+                  useSessionStore.getState().setBlinkAlignment(mode, currentFrameIndex)
+                }}
+                disabled={isPlaying}
+                title={!canAlign ? '需要整组 WCS' : '对齐到参考帧'}
+              />
+            </Field>
           </div>
         </section>
       )}

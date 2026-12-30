@@ -1,6 +1,6 @@
 use crate::astrometry::{matcher, platesolve};
 use crate::catalog::refcat2::Refcat2Client;
-use crate::catalog::vizier::{GaiaQuery, GaiaQueryResult, VizierClient};
+use crate::catalog::vizier::{GaiaCatalogConfig, GaiaQuery, GaiaQueryResult, VizierClient};
 use crate::core::{AstroTime, FrameId};
 use crate::ephemeris::{
     angular_distance_arcsec, propagate, propagate_with_context, EphemerisPoint, Observatory,
@@ -38,6 +38,7 @@ pub struct AppState {
     pub refcat2: Refcat2Client,
     pub jpl: Arc<crate::ephemeris::jpl::JplClient>,
     pub catalog_cancellations: Mutex<HashMap<String, CancellationToken>>,
+    pub gaia_download_cancellations: Mutex<HashMap<String, CancellationToken>>,
     pub pending_measurements: Mutex<HashMap<String, TargetMeasurement>>,
     pub measurements: Mutex<Vec<TargetMeasurement>>,
     pub reduction_runs: Mutex<HashMap<String, serde_json::Value>>,
@@ -56,6 +57,7 @@ impl AppState {
             refcat2: Refcat2Client::default(),
             jpl: Arc::new(crate::ephemeris::jpl::JplClient::default()),
             catalog_cancellations: Mutex::new(HashMap::new()),
+            gaia_download_cancellations: Mutex::new(HashMap::new()),
             pending_measurements: Mutex::new(HashMap::new()),
             measurements: Mutex::new(Vec::new()),
             reduction_runs: Mutex::new(HashMap::new()),
@@ -660,6 +662,7 @@ pub fn get_frame_analysis(state: State<AppState>, index: usize) -> Result<FrameA
 
 #[tauri::command]
 pub async fn query_gaia(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     request_id: String,
     query: GaiaQuery,
@@ -673,13 +676,105 @@ pub async fn query_gaia(
         .lock()
         .map_err(|error| error.to_string())?
         .insert(request_id.clone(), token.clone());
-    let result = state.vizier.query_gaia(query, token).await;
+    let config = crate::storage::load_config(&app)?;
+    let data_dir = crate::storage::layout(&app)?.data_dir;
+    let result = state
+        .vizier
+        .query_gaia(query, &config.gaia_catalog, &data_dir, token)
+        .await;
     state
         .catalog_cancellations
         .lock()
         .map_err(|error| error.to_string())?
         .remove(&request_id);
     result.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn list_gaia_local_catalogs(
+    app: tauri::AppHandle,
+) -> Result<Vec<crate::catalog::local_gaia::GaiaLocalCatalog>, String> {
+    let data_dir = crate::storage::layout(&app)?.data_dir;
+    crate::catalog::local_gaia::list_catalogs(&data_dir)
+}
+
+#[tauri::command]
+pub fn import_gaia_local_catalog(
+    app: tauri::AppHandle,
+    path: String,
+) -> Result<crate::catalog::local_gaia::GaiaLocalCatalog, String> {
+    let data_dir = crate::storage::layout(&app)?.data_dir;
+    crate::catalog::local_gaia::import_catalog(&data_dir, std::path::Path::new(&path))
+}
+
+#[tauri::command]
+pub fn remove_gaia_local_catalog(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let data_dir = crate::storage::layout(&app)?.data_dir;
+    crate::catalog::local_gaia::remove_catalog(&data_dir, &id)
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GaiaOfflineDownloadRequest {
+    pub ra_deg: f64,
+    pub dec_deg: f64,
+    pub radius_deg: f64,
+    pub max_rows: Option<u32>,
+}
+
+#[tauri::command]
+pub async fn download_gaia_offline(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    request_id: String,
+    request: GaiaOfflineDownloadRequest,
+    on_progress: Channel<crate::catalog::gaia_download::GaiaDownloadProgress>,
+) -> Result<crate::catalog::local_gaia::GaiaLocalCatalog, String> {
+    if request_id.trim().is_empty() || request_id.len() > 128 {
+        return Err("request_id must contain 1 to 128 characters".to_string());
+    }
+    let token = CancellationToken::new();
+    state
+        .gaia_download_cancellations
+        .lock()
+        .map_err(|error| error.to_string())?
+        .insert(request_id.clone(), token.clone());
+    let data_dir = crate::storage::layout(&app)?.data_dir;
+    let result = crate::catalog::gaia_download::download_esa_catalog(
+        &data_dir,
+        &GaiaQuery {
+            ra_deg: request.ra_deg,
+            dec_deg: request.dec_deg,
+            radius_deg: request.radius_deg,
+            observation_jd: None,
+            max_rows: Some(request.max_rows.unwrap_or(20_000)),
+        },
+        &token,
+        |progress| {
+            let _ = on_progress.send(progress);
+        },
+    )
+    .await;
+    state
+        .gaia_download_cancellations
+        .lock()
+        .map_err(|error| error.to_string())?
+        .remove(&request_id);
+    result
+}
+
+#[tauri::command]
+pub fn cancel_gaia_download(state: State<AppState>, request_id: String) -> Result<bool, String> {
+    let cancellation = state
+        .gaia_download_cancellations
+        .lock()
+        .map_err(|error| error.to_string())?
+        .remove(&request_id);
+    if let Some(token) = cancellation {
+        token.cancel();
+        Ok(true)
+    } else {
+        Ok(false)
+    }
 }
 
 #[tauri::command]
@@ -1844,12 +1939,14 @@ pub fn save_app_config(
         "time": previous.time,
         "reduction": previous.reduction,
         "photometry": previous.photometry,
+        "gaia_catalog": previous.gaia_catalog,
     });
     let next_science = serde_json::json!({
         "instrument": &config.instrument,
         "time": &config.time,
         "reduction": &config.reduction,
         "photometry": &config.photometry,
+        "gaia_catalog": &config.gaia_catalog,
     });
     crate::storage::save_config(&app, &config)?;
     let scientific_cache_invalidated = previous_science != next_science;
@@ -1905,6 +2002,7 @@ pub fn get_storage_layout(app: tauri::AppHandle) -> Result<crate::storage::Stora
 
 #[tauri::command]
 pub async fn plate_solve(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     params: SolveParams,
 ) -> Result<platesolve::PlateSolveResult, String> {
@@ -1913,13 +2011,17 @@ pub async fn plate_solve(
         .lock()
         .map_err(|e| e.to_string())?
         .to_owned();
-    solve_frame(&state, idx, params).await
+    let config = crate::storage::load_config(&app)?;
+    let data_dir = crate::storage::layout(&app)?.data_dir;
+    solve_frame(&state, idx, params, &config.gaia_catalog, &data_dir).await
 }
 
 async fn solve_frame(
     state: &AppState,
     idx: usize,
     params: SolveParams,
+    gaia_catalog: &GaiaCatalogConfig,
+    data_dir: &std::path::Path,
 ) -> Result<platesolve::PlateSolveResult, String> {
     if params
         .catalog_bright_limit_mag
@@ -2016,6 +2118,8 @@ async fn solve_frame(
                 observation_jd,
                 max_rows: Some(10_000),
             },
+            gaia_catalog,
+            data_dir,
             CancellationToken::new(),
         )
         .await
@@ -2670,6 +2774,8 @@ pub async fn reduce_all_frames(
     if total == 0 {
         return Err("No frames loaded".to_string());
     }
+    let config = crate::storage::load_config(&app)?;
+    let data_dir = crate::storage::layout(&app)?.data_dir;
     let session_id = uuid::Uuid::new_v4().to_string();
     // Automatic reduction is committed only when the entire WCS + photometry
     // pass succeeds. Keep both mutable stores so a photometric failure cannot
@@ -2917,7 +3023,15 @@ pub async fn reduce_all_frames(
                 message: format!("归算 {}/{}：匹配 Gaia 并拟合 WCS", frame_index + 1, total),
             },
         );
-        let solution = match solve_frame(&state, frame_index, frame_params).await {
+        let solution = match solve_frame(
+            &state,
+            frame_index,
+            frame_params,
+            &config.gaia_catalog,
+            &data_dir,
+        )
+        .await
+        {
             Ok(solution) => solution,
             Err(error) => {
                 let solution = platesolve::match_failed(0, error);
@@ -3459,9 +3573,15 @@ mod tests {
                 "{} detections",
                 frame.file
             );
-            let solution = solve_frame(&state, index, SolveParams::default())
-                .await
-                .expect("golden solve");
+            let solution = solve_frame(
+                &state,
+                index,
+                SolveParams::default(),
+                &crate::catalog::vizier::GaiaCatalogConfig::default(),
+                std::path::Path::new(""),
+            )
+            .await
+            .expect("golden solve");
             let quality = solution.quality.as_ref().expect("quality metrics");
             assert_eq!(
                 solution.status,
