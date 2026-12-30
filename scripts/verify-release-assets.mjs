@@ -110,6 +110,10 @@ async function main() {
           )
           if (!referencedAsset) {
             problems.push(`latest.json platform ${platform} points to an unknown asset`)
+          } else if (entry.url !== referencedAsset.browser_download_url) {
+            problems.push(
+              `latest.json platform ${platform} must use the direct download URL ${referencedAsset.browser_download_url}`,
+            )
           }
         }
       }
